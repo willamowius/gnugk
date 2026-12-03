@@ -2379,7 +2379,8 @@ inline void CallRec::SetDisconnectCauseTranslated( unsigned causeCode )
 
 inline void CallRec::ResetTimeOut()
 {
-	m_timeout = 0;
+	// once the call is connected m_timeout holds the duration limit, not the signaling timeout
+	m_timeout = IsConnected() ? m_durationLimit : 0;
 }
 
 inline bool CallRec::IsTimeout(const time_t now) const

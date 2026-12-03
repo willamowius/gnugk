@@ -1,5 +1,6 @@
 Changes from 5.18 to 5.19
 =========================
+- BUGFIX(RasTbl.h) enforce call duration limit on direct mode calls
 - BUGFIX(RasSrv.cxx,RasTbl.*) restrict searches for calls by CRV to this endpoint (in ARQ, BRQ and DRQ)
 - BUGFIX(GkStatus.cxx) fix double close in SSH status port
 - BUGFIX(ProxyChannel.cxx) fix crash in RTP multiplexing
