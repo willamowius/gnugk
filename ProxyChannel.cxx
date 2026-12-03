@@ -4386,9 +4386,11 @@ void CallSignalSocket::ForwardCall(FacilityMsg * msg)
 				result->m_h245socket = m_h245socket;
 				m_h245socket = NULL;
 			}
-			if (remoteSocket->m_result == Forwarding)
+			if (remoteSocket->m_result == Forwarding) {
 				remoteSocket->ForwardData();
-			else
+				// CreateRemote() has only retargeted it to the handler of the NAT socket
+				remoteSocket->GetHandler()->Insert(remoteSocket);
+			} else
 				GetHandler()->Insert(result);
 		}
 	} else {
@@ -6972,8 +6974,15 @@ bool CallSignalSocket::CreateRemote(H225_Setup_UUIE & setupBody)
 
 			// it's dangerous if the remote socket has
 			// different handler than this
-			// so we move this socket to other handler
-			GetHandler()->MoveTo(socket->GetHandler(), this);
+			// so we move this socket to other handler,
+			// but don't add it to the other handler's list, yet:
+			// that handler must not read from this socket while this thread is still
+			// processing the Setup (it would replace 'buffer' before ForwardData()),
+			// whoever forwards the Setup inserts it afterwards
+			if (GetHandler() != socket->GetHandler()) {
+				GetHandler()->Detach(this);
+				SetHandler(socket->GetHandler());
+			}
 			// from now on only that handler may delete this socket, also if Dispatch() fails (see there)
 			m_movedToNATHandler = true;
 
@@ -10168,7 +10177,13 @@ void CallSignalSocket::OnFacility(SignalingMsg * msg)
 
 					callingSocket->SetConnected(true);
 					SetConnected(true);
-					GetHandler()->MoveTo(callingSocket->GetHandler(), this);
+					// move this socket to the handler of the calling socket, but only add it to
+					// that handler's list when this thread is done with the Facility
+					// (Dispatch() or ProxyHandler::ReadSocket() insert it)
+					if (GetHandler() != callingSocket->GetHandler()) {
+						GetHandler()->Detach(this);
+						SetHandler(callingSocket->GetHandler());
+					}
 
 					// always proxy H.245 for H.460.18/19
 					Address calling = GNUGK_INADDR_ANY, called = GNUGK_INADDR_ANY;
@@ -11233,8 +11248,8 @@ inline bool HasH245Sockets(const CallSignalSocket * socket)
 // forward the Setup to a NAT socket CreateRemote() has given this socket to
 void CallSignalSocket::ForwardToNATHandler()
 {
-	// the handler of the NAT socket reads from both sockets now and may already have ended the call
-	// and detached this socket: then there is nothing to forward and only that handler may delete this socket
+	// CreateRemote() has retargeted this socket to the handler of the NAT socket, but not added it
+	// to that handler's list, so the handler can't read from it while we forward the Setup
 	m_remoteLock.Wait();
 	if (remote && GkConfig()->HasKey(RoutedSec, "TcpKeepAlive"))
 		remote->Self()->SetOption(SO_KEEPALIVE, Toolkit::AsBool(
@@ -11243,6 +11258,8 @@ void CallSignalSocket::ForwardToNATHandler()
 			);
 	m_remoteLock.Signal();
 	ForwardData();
+	// now the handler of the NAT socket may read from this socket
+	GetHandler()->Insert(this);
 }
 
 // handle a new message on a new connection
@@ -19486,7 +19503,7 @@ void ProxyHandler::ReadSocket(IPSocket * socket)
 			PTRACE(1, "Error\tcheck the code " << psocket->Type());
 			SNMP_TRAP(7, SNMPError, Network, "Logic error in ReadSocket");
 #endif
-			break;
+			return;	// PerformConnecting() may have deleted the socket
 		case ProxySocket::DelayedConnecting:
 			// do nothing - H.460.18 Facility
 			break;
@@ -19547,6 +19564,11 @@ void ProxyHandler::ReadSocket(IPSocket * socket)
 	if (h46017socket)
 		h46017socket->UnlockCall();
 #endif
+	// the message retargeted the socket to the handler of its remote socket (see CreateRemote(), OnFacility()),
+	// now that this thread is done with it, add it to that handler's list
+	ProxyHandler * newHandler = psocket->GetHandler();
+	if (newHandler && newHandler != this)
+		newHandler->Insert(dynamic_cast<TCPProxySocket *>(socket));
 }
 
 #ifdef HAS_H46018

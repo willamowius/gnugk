@@ -1,6 +1,7 @@
 Changes from 5.18 to 5.19
 =========================
 - changed: H.460.18 traversal neighbors are required to have a password configured
+- BUGFIX(ProxyChannel.cxx) fix heap leak
 - BUGFIX(RasSrv.cxx) only update the IP of a H.460.18 traversal neighbor when it has a Password= to check the SCI
 - BUGFIX(ProxyChannel.*,yasocket.h) fix race conditions between signaling and RTP threads with
   RTP sockets and port detection cache
