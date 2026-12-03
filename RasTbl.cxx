@@ -2017,7 +2017,7 @@ endptr RegistrationTable::InternalInsertOZEP(const H225_Setup_UUIE & setupBody, 
 		for (PINDEX i = 0; i < data.GetSize(); i++) {
 		H460_Feature & feat = (H460_Feature &)data[i];
 
-		 if (feat.GetFeatureID() == H460_FeatureID(19)) {
+		 if (feat.GetFeatureID() == H460_FeatureID(19) && Toolkit::Instance()->IsH46018Enabled()) {
 			ep->SetNAT(true);
 			PIPSocket::Address ip;  WORD port;
 			GetIPAndPortFromTransportAddr(addr, ip, port);
