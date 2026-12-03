@@ -1708,6 +1708,7 @@ private:
 	std::map<WORD, H46024Balternate> m_H46024Balternate;
 	void BuildH46024AnnexBRequest(bool initiate, H245_MultimediaSystemControlMessage & h245msg, const std::map<WORD,H46024Balternate> & alt);
 	list<int> m_h46024Bflag;
+	PMutex m_H46024BMutex;	// m_H46024Balternate and m_h46024Bflag are used by RTP and signaling threads
 #endif
 	/// unregistered caller NAT'd
 	bool m_unregNAT;

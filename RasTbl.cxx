@@ -5251,6 +5251,7 @@ bool CallRec::IsH46024APassThrough()
 #endif
 
 #ifdef HAS_H46024B
+// must be called with m_H46024BMutex held
 void CallRec::BuildH46024AnnexBRequest(bool initiate,H245_MultimediaSystemControlMessage & h245msg, const std::map<WORD,H46024Balternate> & alt)
 {
 	h245msg.SetTag(H245_MultimediaSystemControlMessage::e_request);
@@ -5361,6 +5362,7 @@ CallSignalSocket * CallRec::H46024BSignalSocket(bool response)
 
 void CallRec::H46024BSessionFlag(WORD sessionID)
 {
+	PWaitAndSignal lock(m_H46024BMutex);
 	list<int>::const_iterator p = find(m_h46024Bflag.begin(), m_h46024Bflag.end(), sessionID);
 	if (p == m_h46024Bflag.end())
 		m_h46024Bflag.push_back(sessionID);
@@ -5373,14 +5375,12 @@ void CallRec::H46024BInitiate(WORD sessionID, const IPAndPortAddress & fwd, cons
 		return;
 	}
 
-    if (m_h46024Bflag.empty())
-		return;
-
-	std::map<WORD,H46024Balternate>::const_iterator i = m_H46024Balternate.find(sessionID);
-	if (i != m_H46024Balternate.end())
-		return;
-
-	PTRACE(5, "H46024B\tNAT offload probes S:" << sessionID << " F:" << fwd << " R:" << rev << " mux " << muxID_fwd << " " << muxID_rev);
+	// the RTP threads call us for every packet, the signaling threads change the same containers
+	{
+		PWaitAndSignal lock(m_H46024BMutex);
+		if (m_h46024Bflag.empty() || m_H46024Balternate.find(sessionID) != m_H46024Balternate.end())
+			return;	// nothing to do (the usual case)
+	}
 
 	// we are called from the RTP thread: the signaling sockets are removed when the call ends (or is rerouted),
 	// but the RTP sockets stay open until SocketCleanupTimeout and may still receive packets
@@ -5389,56 +5389,65 @@ void CallRec::H46024BInitiate(WORD sessionID, const IPAndPortAddress & fwd, cons
 		PTRACE(4, "H46024B\tSession " << sessionID << " no NAT offload probe: signaling socket is gone");
 		return;
 	}
+	const bool revDir = (calledSocket->GetPeerAddr() == rev.GetIP());
+	const bool callerIsSymmetric = (m_Calling && m_Calling->GetEPNATType() > 5);
 
-    PIPSocket::Address addr = rev.GetIP();
-    bool revDir = (calledSocket->GetPeerAddr() == addr);
-	//PTRACE(1, "H46024B\tNAT offload probe " << GetCallSignalSocketCalled()->GetPeerAddr() << " " << addr << " " << revDir);
+	H245_MultimediaSystemControlMessage h245msg;
+	{
+		PWaitAndSignal lock(m_H46024BMutex);
+		// check again, the containers may have changed in the meantime
+		if (m_h46024Bflag.empty() || m_H46024Balternate.find(sessionID) != m_H46024Balternate.end())
+			return;
 
-	H46024Balternate alt;
-	bool callerIsSymmetric = (m_Calling && m_Calling->GetEPNATType() > 5);
-	if (!callerIsSymmetric && !revDir) {
-		fwd.SetPDU(alt.reverse);
-		alt.multiplexID_fwd = muxID_rev;
-		rev.SetPDU(alt.forward);
-		alt.multiplexID_rev = muxID_fwd;
-	} else {
-		fwd.SetPDU(alt.forward);
-		alt.multiplexID_fwd = muxID_fwd;
-		rev.SetPDU(alt.reverse);
-		alt.multiplexID_rev = muxID_rev;
-	}
-	alt.sent = 0;
+		PTRACE(5, "H46024B\tNAT offload probes S:" << sessionID << " F:" << fwd << " R:" << rev << " mux " << muxID_fwd << " " << muxID_rev);
 
-	m_H46024Balternate.insert(pair<WORD,H46024Balternate>(sessionID,alt));
+		H46024Balternate alt;
+		if (!callerIsSymmetric && !revDir) {
+			fwd.SetPDU(alt.reverse);
+			alt.multiplexID_fwd = muxID_rev;
+			rev.SetPDU(alt.forward);
+			alt.multiplexID_rev = muxID_fwd;
+		} else {
+			fwd.SetPDU(alt.forward);
+			alt.multiplexID_fwd = muxID_fwd;
+			rev.SetPDU(alt.reverse);
+			alt.multiplexID_rev = muxID_rev;
+		}
+		alt.sent = 0;
 
-	if (m_h46024Bflag.size() == m_H46024Balternate.size()) {
+		m_H46024Balternate.insert(pair<WORD,H46024Balternate>(sessionID,alt));
+
+		if (m_h46024Bflag.size() != m_H46024Balternate.size())
+			return;
+
 		// Build the Generic Request
-		H245_MultimediaSystemControlMessage h245msg;
 		BuildH46024AnnexBRequest(true, h245msg, m_H46024Balternate);
-
-		PTRACE(4, "H46024B\tRequest Message\n" << h245msg);
-
-		// If we are tunneling
-		SendH46024Facility(H46024BSignalSocket(false), h245msg);
 	}
+
+	PTRACE(4, "H46024B\tRequest Message\n" << h245msg);
+
+	// If we are tunneling (sent without holding the mutex, this may block)
+	SendH46024Facility(H46024BSignalSocket(false), h245msg);
 }
 
 void CallRec::H46024BRespond()
 {
-	if (m_H46024Balternate.empty())
-		return;
-
-	PTRACE(5, "H46024B\tNAT offload respond");
-
-	// Build the Generic response
 	H245_MultimediaSystemControlMessage h245msg;
-	BuildH46024AnnexBRequest(false, h245msg, m_H46024Balternate);
-	m_H46024Balternate.clear();
-	m_h46024Bflag.clear();
+	{
+		PWaitAndSignal lock(m_H46024BMutex);
+		if (m_H46024Balternate.empty())
+			return;
 
-	// If we are tunneling
+		PTRACE(5, "H46024B\tNAT offload respond");
+
+		// Build the Generic response
+		BuildH46024AnnexBRequest(false, h245msg, m_H46024Balternate);
+		m_H46024Balternate.clear();
+		m_h46024Bflag.clear();
+	}
+
+	// If we are tunneling (sent without holding the mutex, this may block)
 	SendH46024Facility(H46024BSignalSocket(true), h245msg);
-
 }
 #endif // HAS_H46024B
 
