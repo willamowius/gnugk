@@ -4718,10 +4718,16 @@ void CallSignalSocket::OnSetup(SignalingMsg * msg)
 		return;
 	}
 
+#ifdef HAS_H46018
+	// only the temporary CallRec from OnSCICall() is waiting for the reverse H.460.18 Setup: it is never inserted
+	// into the CallTable and thus has no call number. The real CallRec inherits the flag, but is a call like any other.
+	const bool isH46018ReverseSetup = m_call && m_call->IsH46018ReverseSetup() && (m_call->GetCallNumber() == 0);
+#endif
+
 	// prevent from multiple calls over the same signaling channel
 	if (remote
 #ifdef HAS_H46018
-		&& !(m_call && m_call->IsH46018ReverseSetup())
+		&& !isH46018ReverseSetup
 #endif
 		) {
 		const WORD newcrv = (WORD)setup->GetCallReference();
@@ -5300,7 +5306,7 @@ void CallSignalSocket::OnSetup(SignalingMsg * msg)
 #endif
 	if (m_call
 #ifdef HAS_H46018
-		&& !m_call->IsH46018ReverseSetup()
+		&& !isH46018ReverseSetup
 #endif
 		) // existing CallRec
 		{
@@ -5310,7 +5316,7 @@ void CallSignalSocket::OnSetup(SignalingMsg * msg)
 
 		if (m_call->IsSocketAttached()
 #ifdef HAS_H46018
-			&& !m_call->IsH46018ReverseSetup()
+			&& !isH46018ReverseSetup
 #endif
 			) {
 			PTRACE(2, Type() << "\tWarning: socket (" << Name() << ") already attached for callid " << callid);
@@ -5648,7 +5654,7 @@ void CallSignalSocket::OnSetup(SignalingMsg * msg)
 
 #ifdef HAS_H46018
 		// special case for reverse H.460.18 Setup
-		if (m_call && m_call->IsH46018ReverseSetup()) {		// looking at the _old_ call
+		if (isH46018ReverseSetup) {		// looking at the _old_ call
 			call->SetH46018ReverseSetup(true);
 			call->SetFromParent(m_call->IsFromParent());
 			m_call->SetCallSignalSocketCalling(NULL);
@@ -5657,7 +5663,9 @@ void CallSignalSocket::OnSetup(SignalingMsg * msg)
 			delete m_h245handler;
 			m_h245handler = NULL;
 			m_h245handlerLock.Signal();
-			delete m_h245socket;
+			// don't delete the H.245 socket here, its connect job or the handler may still use it
+			if (m_h245socket)
+				m_h245socket->OnSignalingChannelClosed();	// close socket and set deletable
 			m_h245socket = NULL;
 			m_remoteLock.Wait();
 			if (remote) {

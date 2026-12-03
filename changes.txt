@@ -6,6 +6,7 @@ Changes from 5.18 to 5.19
   users with keys can't log in with a password
 - new switch [GkStatus::Auth] Ed25519Key= to use an Ed25519 host key for SSH status port access
   (default: /etc/ssh/ssh_host_ed25519_key, requires libssh >= 0.7.0)
+- BUGFIX(ProxyChannel.cxx) fix use-after-free in reverse H.460.18 Setup
 - BUGFIX(ProxyChannel.cxx,RasTbl.cxx) don't mark an out-of-zone caller as H.460.19 client when EnableH46018=0
 - BUGFIX(RasTbl.*,RasSrv.cxx) remove unused assigned gatekeeper from endpoint record, lock endpoint record
   when setting TLS address or languages and for H.460P registration, fixes crash on parallel RRQs for one endpoint
