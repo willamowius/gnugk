@@ -535,7 +535,20 @@ PBoolean SSHStatusClient::Accept(PSocket & socket)
 	}
 
 	// set handle for SocketsReader
-	os_handle = ssh_get_fd(m_session);
+	// libssh closes its socket itself (on errors, in ssh_disconnect() and ssh_free()),
+	// so use a duplicate that the socket class can shutdown and close independently
+#if _WIN32 || _WIN64
+	WSAPROTOCOL_INFO protoInfo;
+	if (WSADuplicateSocket(ssh_get_fd(m_session), GetCurrentProcessId(), &protoInfo) == 0)
+		os_handle = (int)WSASocket(FROM_PROTOCOL_INFO, FROM_PROTOCOL_INFO, FROM_PROTOCOL_INFO, &protoInfo, 0, WSA_FLAG_OVERLAPPED);
+#else
+	os_handle = ::dup(ssh_get_fd(m_session));
+#endif
+	if (os_handle < 0) {
+		PTRACE(1, "Can't duplicate SSH socket handle - errno: " << errno);
+		SNMP_TRAP(7, SNMPError, Network, "SSH socket duplication failed");
+		return false;
+	}
 
 #ifdef LARGE_FDSET
 	socklen_t addr_len = sizeof(peeraddr);
@@ -550,7 +563,9 @@ PBoolean SSHStatusClient::Accept(PSocket & socket)
 	UnmapIPv4Address(laddr);
 	SetName(AsString(raddr, rport) + "=>" + AsString(laddr, lport));
 
-	return true;
+	// channel closed by the client or connection lost: libssh is done with its socket, release ours
+	Close();
+	return false;
 }
 
 bool SSHStatusClient::Authenticate()

@@ -1,5 +1,6 @@
 Changes from 5.18 to 5.19
 =========================
+- BUGFIX(GkStatus.cxx) fix double close in SSH status port
 - BUGFIX(ProxyChannel.cxx) fix crash in RTP multiplexing
 - BUGFIX(gkauth.cxx) don't cut AliasAuth sigaddr regex at the first colon
 - BUGFIX(ProxyChannel.cxx) better checks a H.460.18 Facility only picks up the intended call
