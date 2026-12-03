@@ -5430,18 +5430,23 @@ bool CallRec::H46019Required() const
 
 void CallRec::StoreSetup(SignalingMsg * msg)	// for H.460.18
 {
+	PWaitAndSignal lock(m_usedLock);
 	msg->Encode(m_processedSetup);
 	m_processedSetup.MakeUnique();
 }
 
 void CallRec::StoreSetup(const PBYTEArray & setup)	// for H.460.18
 {
+	PWaitAndSignal lock(m_usedLock);
     m_processedSetup = setup;
     m_processedSetup.MakeUnique();
 }
 
 PBYTEArray CallRec::RetrieveSetup() // for H.460.18
 {
+	// the Facility may arrive on several connections at once, each in its own thread:
+	// only one of them may get the stored Setup
+	PWaitAndSignal lock(m_usedLock);
 	PBYTEArray processedSetup(m_processedSetup);
 	m_processedSetup.SetSize(0);	// delete stored Setup
 	return processedSetup;

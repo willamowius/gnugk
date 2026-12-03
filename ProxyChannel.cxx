@@ -6781,13 +6781,13 @@ void CallSignalSocket::OnSetup(SignalingMsg * msg)
 		}
 #endif
 
+		// store Setup before sending the SCI, so the endpoint can't come and pick up the call before it is there
+		m_call->StoreSetup(msg);
+
 		if (rasServerIP.IsValid())
 			RasSrv->SendRas(sci_ras, m_call->GetCalledParty()->GetRasAddress(), rasServerIP, m_call->GetCalledParty()->GetH235Authenticators().operator->());
 		else
 			RasSrv->SendRas(sci_ras, m_call->GetCalledParty()->GetRasAddress(), (RasListener *)NULL, m_call->GetCalledParty()->GetH235Authenticators().operator->());
-
-		// store Setup
-		m_call->StoreSetup(msg);
 		m_result = DelayedConnecting;	// don't forward now, wait for endpoint to send Facility
 	}
 #endif
@@ -10137,8 +10137,13 @@ void CallSignalSocket::OnFacility(SignalingMsg * msg)
 			callptr call = CallTable::Instance()->FindCallRec(callIdentifier);
 			// TODO/BUG: call not found if its a call Reroute
 			if (call) {
-				PBYTEArray rawSetup = call->RetrieveSetup();
+				// only a call that is still waiting for its traversal client may be picked up: it has a calling
+				// socket, but no called socket yet; check that before taking the stored Setup out of the call,
+				// so a Facility for any other call (eg. an established one) can't consume or replay a Setup
 				CallSignalSocket * callingSocket = call->GetCallSignalSocketCalling();
+				PBYTEArray rawSetup;
+				if (callingSocket && !call->GetCallSignalSocketCalled())
+					rawSetup = call->RetrieveSetup();
 				// only attach this socket to the call if the call is actually waiting for the H.460.18 connection
 				if (callingSocket && (rawSetup.GetSize() > 0)) {
 					m_call = call;

@@ -1,5 +1,7 @@
 Changes from 5.18 to 5.19
 =========================
+- BUGFIX(ProxyChannel.cxx) better checks a H.460.18 Facility only picks up the intended call
+- BUGFIX(RasTbl.cxx,ProxyChannel.cxx) fix crash when a H.460.18 Facility arrives on multiple connections, store Setup before sending SCI
 - changed: H.460.18 traversal neighbors are required to have a password configured
 - BUGFIX(ProxyChannel.cxx) fix heap leak
 - BUGFIX(RasSrv.cxx) only update the IP of a H.460.18 traversal neighbor when it has a Password= to check the SCI
