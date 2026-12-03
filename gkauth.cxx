@@ -1742,15 +1742,18 @@ bool AliasAuth::CheckAuthRule(
 				"auth rule '" << authrule << '\'');
 			return false;
 		}
+		// the regex is everything after the rule name: it may contain colons itself
+		// (eg. POSIX classes like [[:space:]]), so don't use the tokenised rule[1]
+		PString regex = authrule.Mid(authrule.Find(':') + 1);
 		// ignore port for H.460.18
-		if (!checkPort && rule[1].Find("port") != P_MAX_INDEX) {
-			rule[1] = rule[1].Left(rule[1].Find("port"));
+		if (!checkPort && regex.Find("port") != P_MAX_INDEX) {
+			regex = regex.Left(regex.Find("port"));
 		}
 		// match against the PrintOn() representation of the address (as documented),
 		// AsString() gives ip:port
 		PStringStream sigaddrStr;
 		sigaddrStr << sigaddr;
-		return Toolkit::MatchRegex(sigaddrStr, rule[1].Trim()) != 0;
+		return Toolkit::MatchRegex(sigaddrStr, regex.Trim()) != 0;
 	} else if (strcasecmp(rName, "sigip") == 0) {
 		// condition 'sigip' example:
 		//   sigip:195.71.129.69:1720
