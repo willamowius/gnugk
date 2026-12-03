@@ -1,5 +1,10 @@
 Changes from 5.18 to 5.19
 =========================
+- changed: H.460.18 traversal neighbors are required to have a password configured
+- SSH public key login for the status port: [GkStatus::Auth] jan=ssh-ed25519 AAAA... (several keys separated by ','),
+  users with keys can't log in with a password
+- new switch [GkStatus::Auth] Ed25519Key= to use an Ed25519 host key for SSH status port access
+  (default: /etc/ssh/ssh_host_ed25519_key, requires libssh >= 0.7.0)
 - BUGFIX(RasTbl.h) enforce call duration limit on direct mode calls
 - BUGFIX(RasSrv.cxx,RasTbl.*) restrict searches for calls by CRV to this endpoint (in ARQ, BRQ and DRQ)
 - BUGFIX(GkStatus.cxx) fix double close in SSH status port
@@ -7,7 +12,6 @@ Changes from 5.18 to 5.19
 - BUGFIX(gkauth.cxx) don't cut AliasAuth sigaddr regex at the first colon
 - BUGFIX(ProxyChannel.cxx) better checks a H.460.18 Facility only picks up the intended call
 - BUGFIX(RasTbl.cxx,ProxyChannel.cxx) fix crash when a H.460.18 Facility arrives on multiple connections, store Setup before sending SCI
-- changed: H.460.18 traversal neighbors are required to have a password configured
 - BUGFIX(ProxyChannel.cxx) fix heap leak
 - BUGFIX(RasSrv.cxx) only update the IP of a H.460.18 traversal neighbor when it has a Password= to check the SCI
 - BUGFIX(ProxyChannel.*,yasocket.h) fix race conditions between signaling and RTP threads with
@@ -19,10 +23,6 @@ Changes from 5.18 to 5.19
   an authenticator sets the destination of a call without admission (eg. redirectip from SQLAuth)
 - BUGFIX(ProxyChannel.cxx,RasTbl.cxx) fix crashes when H.460.17 endpoint gets a new call while still in other call
 - BUGFIX(ProxyChannel.cxx) fix use-after-free of the signaling sockets when EnableH245Multiplexing=1
-- SSH public key login for the status port: [GkStatus::Auth] jan=ssh-ed25519 AAAA... (several keys separated by ','),
-  users with keys can't log in with a password
-- new switch [GkStatus::Auth] Ed25519Key= to use an Ed25519 host key for SSH status port access
-  (default: /etc/ssh/ssh_host_ed25519_key, requires libssh >= 0.7.0)
 - BUGFIX(configure.in) better LUA detection, now linked dynamically
 
 Changes from 5.17 to 5.18
