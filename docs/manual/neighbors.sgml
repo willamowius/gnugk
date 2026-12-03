@@ -334,7 +334,8 @@ Act as a traversal server for another gatekeeper which is configured as traversa
 <p>
 No two neighbors for which we are acting as traversal server should have the same AuthUser name.
 Since the IP of the traversal client can be unknown or changing, the user name is used to update
-the IP for this neighbor.
+the IP for this neighbor. This requires a Password= for this neighbor, so the keepAlive SCI can be
+authenticated; without a password the neighbor is only accepted from the IP configured in Host=.
 
 <item><tt/SendPassword=secret/<newline>
 Default: <tt>N/A</tt><newline>
@@ -382,7 +383,7 @@ Set H46018Client=0 and H46018Server=1 in the [Neighbor::..] section. If H.460.18
 GnuGk will automatically detect that a neighbor is acting like a H.460.18 traversal zone client
 and it needs to act as a traversal server. But since traversal clients may come from unknown or
 changing IPs, setting the H46018Server flag explicitly allows GnuGk to update the client's IP on
-the first keepAlive SCI message.
+the first keepAlive SCI message. This requires that a Password= is set for the neighbor.
 
 <descrip>
 <tag/Example:/

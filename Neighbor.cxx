@@ -470,7 +470,7 @@ bool Neighbor::SetProfile(const PString & id, const PString & type, bool reload)
 
 	if (!m_dynamic
 #ifdef HAS_H46018
-        && !m_H46018Server
+        && !(m_H46018Server && !m_password.IsEmpty())	// IP is set by the authenticated keepAlive SCI
 #endif // HAS_H46018
         && !GetTransportAddress(m_name, GK_DEF_UNICAST_RAS_PORT, m_ip, m_port)) {
 		return false;

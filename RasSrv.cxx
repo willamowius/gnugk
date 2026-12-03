@@ -5022,7 +5022,6 @@ template<> bool RasPDU<H225_ServiceControlIndication>::Process()
 						neighbor_authenticated = from_neighbor->Authenticate(this);
 						if (neighbor_authenticated) {
 							from_neighbor->SetApparentIP(m_msg->m_peerAddr, m_msg->m_peerPort);
-							from_neighbor->SetDisabled(false); // is reachable
                         }
 					}
 				}
@@ -5030,6 +5029,7 @@ template<> bool RasPDU<H225_ServiceControlIndication>::Process()
 			// set interval
 			if (from_neighbor && neighbor_authenticated) {
 				from_neighbor->SetH46018Server(true);	// remember to use H.460.18 with this neighbor
+				from_neighbor->SetDisabled(false); // is reachable
 				// keepAlive from a neighbor, send out a SCR with a keepAliveInterval
 				H460_FeatureStd feat = H460_FeatureStd(18);
 				scr.IncludeOptionalField(H225_ServiceControlResponse::e_featureSet);

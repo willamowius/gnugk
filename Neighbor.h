@@ -67,7 +67,8 @@ public:
 
 	bool SendLRQ(H225_RasMessage &);
 	bool IsFrom(const PIPSocket::Address *ip) const { return GetIP() == *ip; }
-	bool IsTraversalUser(const PString * user) const { return m_H46018Server && (m_authUser == *user); }
+	// only a neighbor with a password can be identified by name (the SCI token is checked against it), others only by IP
+	bool IsTraversalUser(const PString * user) const { return m_H46018Server && !m_password.IsEmpty() && (m_authUser == *user); }
 	bool IsTraversalZone(const PIPSocket::Address *ip) const { return (GetIP() == *ip) && (m_H46018Server || m_H46018Client); }
 	bool IsTraversalClient(const PIPSocket::Address *ip) const { return (GetIP() == *ip) && m_H46018Server; }	// it is from a client, if we are the server
 	bool IsTraversalServer(const PIPSocket::Address *ip) const { return (GetIP() == *ip) && m_H46018Client; }	// it is from a server, if we are the client
