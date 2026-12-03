@@ -4664,12 +4664,13 @@ void CallRec::SetCallerAudioIP(const PIPSocket::Address & addr, WORD port)
 
 bool CallRec::GetCallerAudioIP(PIPSocket::Address & addr, WORD & port) const
 {
-	PWaitAndSignal lock(m_usedLock);
 	bool foundDetectedIP = false;
 #ifdef HAS_H46018
 	// check if we have a detected H.460.19 RTP multiplex IP
+	// (before taking m_usedLock: never wait for the multiplex channel list while holding the call)
 	foundDetectedIP = MultiplexedRTPHandler::Instance()->GetDetectedMediaIP(m_CallNumber, 1, true, addr, port);
 #endif
+	PWaitAndSignal lock(m_usedLock);
 	if (!foundDetectedIP) {
         if (IgnoreSignaledIPs() || (GetCallingParty() && GetCallingParty()->GetTraversalRole() != None)) {
             return false;   // we don't know which side is which in these cases
@@ -4695,12 +4696,13 @@ void CallRec::SetCalledAudioIP(const PIPSocket::Address & addr, WORD port)
 
 bool CallRec::GetCalledAudioIP(PIPSocket::Address & addr, WORD & port) const
 {
-	PWaitAndSignal lock(m_usedLock);
 	bool foundDetectedIP = false;
 #ifdef HAS_H46018
 	// check if we have a detected H.460.19 RTP multiplex IP
+	// (before taking m_usedLock: never wait for the multiplex channel list while holding the call)
 	foundDetectedIP = MultiplexedRTPHandler::Instance()->GetDetectedMediaIP(m_CallNumber, 1, false, addr, port);
 #endif
+	PWaitAndSignal lock(m_usedLock);
 	if (!foundDetectedIP) {
         if (IgnoreSignaledIPs() || (GetCalledParty() && GetCalledParty()->GetTraversalRole() != None)) {
             return false;   // we don't know which side is which in these cases
@@ -4726,12 +4728,13 @@ void CallRec::SetCallerVideoIP(const PIPSocket::Address & addr, WORD port)
 
 bool CallRec::GetCallerVideoIP(PIPSocket::Address & addr, WORD & port) const
 {
-	PWaitAndSignal lock(m_usedLock);
 	bool foundDetectedIP = false;
 #ifdef HAS_H46018
 	// check if we have a detected H.460.19 RTP multiplex IP
+	// (before taking m_usedLock: never wait for the multiplex channel list while holding the call)
 	foundDetectedIP = MultiplexedRTPHandler::Instance()->GetDetectedMediaIP(m_CallNumber, 2, true, addr, port);
 #endif
+	PWaitAndSignal lock(m_usedLock);
 	if (!foundDetectedIP) {
         if (IgnoreSignaledIPs() || (GetCallingParty() && GetCallingParty()->GetTraversalRole() != None)) {
             return false;   // we don't know which side is which in these cases
@@ -4757,12 +4760,13 @@ void CallRec::SetCalledVideoIP(const PIPSocket::Address & addr, WORD port)
 
 bool CallRec::GetCalledVideoIP(PIPSocket::Address & addr, WORD & port) const
 {
-	PWaitAndSignal lock(m_usedLock);
 	bool foundDetectedIP = false;
 #ifdef HAS_H46018
 	// check if we have a detected H.460.19 RTP multiplex IP
+	// (before taking m_usedLock: never wait for the multiplex channel list while holding the call)
 	foundDetectedIP = MultiplexedRTPHandler::Instance()->GetDetectedMediaIP(m_CallNumber, 2, false, addr, port);
 #endif
+	PWaitAndSignal lock(m_usedLock);
 	if (!foundDetectedIP) {
         if (IgnoreSignaledIPs() || (GetCalledParty() && GetCalledParty()->GetTraversalRole() != None)) {
             return false;   // we don't know which side is which in these cases
@@ -4790,12 +4794,18 @@ void CallRec::SetCallerH239IP(const PIPSocket::Address & addr, WORD port, WORD s
 
 bool CallRec::GetCallerH239IP(PIPSocket::Address & addr, WORD & port) const
 {
-	PWaitAndSignal lock(m_usedLock);
 	bool foundDetectedIP = false;
 #ifdef HAS_H46018
 	// check if we have a detected H.460.19 RTP multiplex IP
-	foundDetectedIP = MultiplexedRTPHandler::Instance()->GetDetectedMediaIP(m_CallNumber, m_H239SessionID, true, addr, port);
+	// (before taking m_usedLock: never wait for the multiplex channel list while holding the call)
+	WORD h239SessionID = 0;
+	{
+		PWaitAndSignal lock(m_usedLock);
+		h239SessionID = m_H239SessionID;
+	}
+	foundDetectedIP = MultiplexedRTPHandler::Instance()->GetDetectedMediaIP(m_CallNumber, h239SessionID, true, addr, port);
 #endif
+	PWaitAndSignal lock(m_usedLock);
 	if (!foundDetectedIP) {
         if (IgnoreSignaledIPs() || (GetCallingParty() && GetCallingParty()->GetTraversalRole() != None)) {
             return false;   // we don't know which side is which in these cases
@@ -4823,12 +4833,18 @@ void CallRec::SetCalledH239IP(const PIPSocket::Address & addr, WORD port, WORD s
 
 bool CallRec::GetCalledH239IP(PIPSocket::Address & addr, WORD & port) const
 {
-	PWaitAndSignal lock(m_usedLock);
 	bool foundDetectedIP = false;
 #ifdef HAS_H46018
 	// check if we have a detected H.460.19 RTP multiplex IP
-	foundDetectedIP = MultiplexedRTPHandler::Instance()->GetDetectedMediaIP(m_CallNumber, m_H239SessionID, false, addr, port);
+	// (before taking m_usedLock: never wait for the multiplex channel list while holding the call)
+	WORD h239SessionID = 0;
+	{
+		PWaitAndSignal lock(m_usedLock);
+		h239SessionID = m_H239SessionID;
+	}
+	foundDetectedIP = MultiplexedRTPHandler::Instance()->GetDetectedMediaIP(m_CallNumber, h239SessionID, false, addr, port);
 #endif
+	PWaitAndSignal lock(m_usedLock);
 	if (!foundDetectedIP) {
         if (IgnoreSignaledIPs() || (GetCalledParty() && GetCalledParty()->GetTraversalRole() != None)) {
             return false;   // we don't know which side is which in these cases

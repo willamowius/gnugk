@@ -14159,6 +14159,7 @@ bool MultiplexedRTPHandler::GetDetectedMediaIP(PINDEX callno, WORD sessionID, bo
 // delete sessions marked as deleted (runs every 30 sec)
 void MultiplexedRTPHandler::SessionCleanup(GkTimer* /* timer */)
 {
+	list<PINDEX> inactiveCalls;
 	WriteLock lock(m_listLock);
 	time_t now = time(NULL);
 	for (list<H46019Session>::iterator iter = m_h46019channels.begin();
@@ -14178,14 +14179,7 @@ void MultiplexedRTPHandler::SessionCleanup(GkTimer* /* timer */)
                     terminate = true;
                 }
                 if (terminate) {
-                    callptr call = CallTable::Instance()->FindCallRec(iter->m_callno);
-                    if (call) {
-                        // we are called from within CheckTimers() and must not remove the call here (that would
-                        // unregister its keep-alive timers): CallTable::CheckCalls() disconnects and removes it
-                        call->SetRTPInactivityDetected();
-                    } else {
-                        PTRACE(1, "RTPM\tError: Can't find call to terminate");
-                    }
+                    inactiveCalls.push_back(iter->m_callno);
                 }
             }
 
@@ -14193,6 +14187,20 @@ void MultiplexedRTPHandler::SessionCleanup(GkTimer* /* timer */)
 		}
 	}
 	DumpChannels(" SessionCleanup() done ");
+
+	// look up the calls without holding the list lock to avoid a dead lock:
+	// threads that hold one of these calls (eg. accounting) may be waiting for m_listLock
+	WriteUnlock unlock(m_listLock);
+	for (list<PINDEX>::const_iterator callno = inactiveCalls.begin(); callno != inactiveCalls.end(); ++callno) {
+		callptr call = CallTable::Instance()->FindCallRec(*callno);
+		if (call) {
+			// we are called from within CheckTimers() and must not remove the call here (that would
+			// unregister its keep-alive timers): CallTable::CheckCalls() disconnects and removes it
+			call->SetRTPInactivityDetected();
+		} else {
+			PTRACE(1, "RTPM\tError: Can't find call to terminate");
+		}
+	}
 }
 
 #endif

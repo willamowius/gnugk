@@ -7,6 +7,7 @@ Changes from 5.18 to 5.19
   users with keys can't log in with a password
 - new switch [GkStatus::Auth] Ed25519Key= to use an Ed25519 host key for SSH status port access
   (default: /etc/ssh/ssh_host_ed25519_key, requires libssh >= 0.7.0)
+- BUGFIX(ProxyChannel.cxx) fix dead lock between the multiplexed RTP inactivity check and accounting
 - BUGFIX(RasTbl.cxx) fix use-after-free race in H.460.24 Annex B between RTP and signaling threads
 - BUGFIX(gkauth.cxx) don't enable H.235.1 for a registered endpoint based on an unvalidated token in a later message
 - BUGFIX(gksql_odbc.cxx) escape backslashes if the ODBC data source doesn't answer the backslash probe, also probe with the Oracle, DB2 and Firebird dummy tables
