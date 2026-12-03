@@ -3605,8 +3605,16 @@ bool AdmissionRequestPDU::Process()
 	// callIdentifier is globally unique, callReferenceValue is just unique per-endpoint.
 	callptr pExistingCallRec = request.HasOptionalField(H225_AdmissionRequest::e_callIdentifier) ?
 		CallTbl->FindCallRec(request.m_callIdentifier) :
-		// since callIdentifier is optional, we might have to look for the callReferenceValue as well
-		CallTbl->FindCallRec(request.m_callReferenceValue);
+		// since callIdentifier is optional, we might have to look for the callReferenceValue as well,
+		// but only among the calls of this endpoint
+		CallTbl->FindCallRec(request.m_callReferenceValue, RequestingEP);
+	// only the parties of a call may send a duplicate or answer ARQ for it
+	if (pExistingCallRec && !pExistingCallRec->IsParty(RequestingEP)) {
+		PTRACE(1, "RAS\tARQ for call no " << pExistingCallRec->GetCallNumber() << " which doesn't belong to the requesting endpoint");
+		CallRec dummyCall(*this, 0, destinationString); // dummy call object so accounting variables can be filled
+		(void)RasServer::Instance()->LogAcctEvent(GkAcctLogger::AcctReject, callptr(&dummyCall));	// ignore success/failure
+		return BuildReply(H225_AdmissionRejectReason::e_invalidPermission);
+	}
 
 	ARQAuthData authData(RequestingEP, pExistingCallRec);
 
@@ -4327,7 +4335,12 @@ template<> bool RasPDU<H225_BandwidthRequest>::Process()
 
 	callptr pCall = request.HasOptionalField(H225_BandwidthRequest::e_callIdentifier) ?
 		CallTbl->FindCallRec(request.m_callIdentifier) :
-		CallTbl->FindCallRec(request.m_callReferenceValue);
+		CallTbl->FindCallRec(request.m_callReferenceValue, RequestingEP);
+	// only the parties of a call may change its bandwidth (an unregistered sender is no party)
+	if (pCall && !pCall->IsParty(RequestingEP)) {
+		PTRACE(1, "RAS\tBRQ for call no " << pCall->GetCallNumber() << " which doesn't belong to the requesting endpoint");
+		pCall = callptr(NULL);
+	}
 
 	PString log;
 	unsigned rsn = H225_BandRejectReason::e_securityDenial;

@@ -3323,6 +3323,24 @@ bool CallRec::GetDestSignalAddr(PIPSocket::Address & addr, WORD & port) const
 	return GetIPAndPortFromTransportAddr(m_destSignalAddress, addr, port);
 }
 
+bool CallRec::IsParty(const endptr & ep) const
+{
+	if (!ep)
+		return false;
+	if (CompareEndpoint(&ep))
+		return true;
+	// a call routed to an IP has no called party and a call forwarded to an IP still has the forwarder
+	// as called party: let the endpoint at the destination IP answer it (ports may differ, eg. with NAT)
+	PIPSocket::Address destIP, epIP;
+	WORD destPort = 0, epPort = 0;
+	if (!GetDestSignalAddr(destIP, destPort)
+		|| !GetIPAndPortFromTransportAddr(ep->GetCallSignalAddress(), epIP, epPort))
+		return false;
+	UnmapIPv4Address(destIP);
+	UnmapIPv4Address(epIP);
+	return destIP.IsValid() && !destIP.IsAny() && destIP == epIP;
+}
+
 int CallRec::GetNATType(
 	/// filled with NAT IP of the calling party (if nat type is callingParty)
 	PIPSocket::Address & callingPartyNATIP,
@@ -5858,6 +5876,26 @@ callptr CallTable::FindCallRec(const H225_CallReferenceValue & CallRef) const
 #endif
 }
 
+callptr CallTable::FindCallRec(const H225_CallReferenceValue & CallRef, const endptr & ep) const
+{
+	if (!ep)
+		return callptr(NULL);
+	// collect the candidates first, IsParty() takes the lock of the call, don't hold listLock meanwhile
+	std::list<callptr> candidates;
+	{
+		ReadLock lock(listLock);
+		for (const_iterator Iter = CallList.begin(); Iter != CallList.end(); ++Iter) {
+			if ((*Iter)->CompareCRV(CallRef.GetValue()))
+				candidates.push_back(callptr(*Iter));
+		}
+	}
+	for (std::list<callptr>::const_iterator i = candidates.begin(); i != candidates.end(); ++i) {
+		if ((*i)->IsParty(ep))
+			return *i;
+	}
+	return callptr(NULL);
+}
+
 callptr CallTable::FindCallRec(PINDEX CallNumber) const
 {
 #if (__cplusplus >= 201703L) // C++17
@@ -6232,7 +6270,7 @@ void CallTable::QoSReport(const H225_DisengageRequest & obj_drq, const endptr & 
 
 void CallTable::RemoveCall(const H225_DisengageRequest & obj_drq, const endptr & ep)
 {
-	callptr call = obj_drq.HasOptionalField(H225_DisengageRequest::e_callIdentifier) ? FindCallRec(obj_drq.m_callIdentifier) : FindCallRec(obj_drq.m_callReferenceValue.GetValue());
+	callptr call = obj_drq.HasOptionalField(H225_DisengageRequest::e_callIdentifier) ? FindCallRec(obj_drq.m_callIdentifier) : FindCallRec(obj_drq.m_callReferenceValue, ep);
 	if (call) {
 		if (ep == call->GetForwarder())
 			return;

@@ -996,6 +996,9 @@ public:
 	bool CompareCRV(WORD crv) const;
 	bool CompareCallNumber(PINDEX CallNumber) const;
 	bool CompareEndpoint(const endptr *) const;
+	/// is the endpoint a party of this call ? (also accepts the endpoint at the destination IP of a call
+	/// routed or forwarded to an IP, its called party isn't known or still is the forwarder)
+	bool IsParty(const endptr & ep) const;
 	bool CompareSigAdr(const H225_TransportAddress *adr) const;
 	bool CompareSigAdrIgnorePort(const H225_TransportAddress *adr) const;
 
@@ -1848,6 +1851,8 @@ public:
 
 	callptr FindCallRec(const H225_CallIdentifier & CallId) const;
 	callptr FindCallRec(const H225_CallReferenceValue & CallRef) const;
+	/// callReferenceValue is only unique per endpoint: find the call with this CRV the endpoint is a party of
+	callptr FindCallRec(const H225_CallReferenceValue & CallRef, const endptr & ep) const;
 	callptr FindCallRec(PINDEX CallNumber) const;
 	callptr FindCallRec(const endptr &) const;
 	callptr FindBySignalAdr(const H225_TransportAddress & SignalAdr) const;
