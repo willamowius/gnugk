@@ -150,23 +150,19 @@ public:
 
 	template<class RAS> void SetPassword(RAS & rasmsg, const PString & id)
 	{
+		// use the authenticators themselves, not clones: a clone always restarts from the same
+		// sequence number, so all tokens of one second would be identical and rejected as replays
+		PWaitAndSignal lock(m_authMutex);
 		for (PINDEX i = 0; i < m_h235Authenticators->GetSize();  i++) {
-			H235Authenticator * authenticator = (H235Authenticator *)(*m_h235Authenticators)[i].Clone();
-
-			if (authenticator) {
-                authenticator->SetLocalId(id);
-                authenticator->SetPassword(m_password);
-                if (IsOIDForAlgo(m_authAlgo.AsString(), authenticator->GetName())
-                        && authenticator->IsSecuredPDU(rasmsg.GetTag(), FALSE)) {
-                    authenticator->SetLocalId(id);
-                    authenticator->SetPassword(m_password);
-
-                    if (authenticator->PrepareTokens(rasmsg.m_tokens, rasmsg.m_cryptoTokens)) {
-                        PTRACE(4, "GKClient\tPrepared PDU with authenticator " << authenticator);
-                    }
-                }
-                delete authenticator;
-            }
+			H235Authenticator & authenticator = (*m_h235Authenticators)[i];
+			if (IsOIDForAlgo(m_authAlgo.AsString(), authenticator.GetName())
+				&& authenticator.IsSecuredPDU(rasmsg.GetTag(), FALSE)) {
+				authenticator.SetLocalId(id);
+				authenticator.SetPassword(m_password);
+				if (authenticator.PrepareTokens(rasmsg.m_tokens, rasmsg.m_cryptoTokens)) {
+					PTRACE(4, "GKClient\tPrepared PDU with authenticator " << authenticator.GetName());
+				}
+			}
 		}
 		if (rasmsg.m_tokens.GetSize() > 0)
 			rasmsg.IncludeOptionalField(RAS::e_tokens);
@@ -288,6 +284,8 @@ private:
 	PMutex m_aliasMutex;
 	/// list of Authenticators
 	H235Authenticators * m_h235Authenticators;
+	/// protects m_h235Authenticators, they keep state between messages and are used by any thread sending RAS
+	PMutex m_authMutex;
 
     // enable GnuGk's old NAT traversal method
     bool m_enableGnuGkNATTraversal;
