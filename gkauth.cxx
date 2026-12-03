@@ -1461,6 +1461,12 @@ int SimplePasswordAuth::CheckCryptoTokens(
 			if (authenticators->HasProcedure1Password()) {
                 return e_ok;
 			}
+			if (!acceptAnySendersID) {
+				// only a registration can enable H.235.1 for an endpoint: the token isn't validated, yet
+				// and unlike for RRQs, these authenticators are the ones stored in the EPRec
+				PTRACE(3, "GKAUTH\t" << GetName() << " endpoint didn't register with H.235.1, ignoring token");
+				continue;   // ignore token
+			}
 
             // lookup password
 			PString passwd;
