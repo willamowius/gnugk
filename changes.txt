@@ -1,5 +1,6 @@
 Changes from 5.18 to 5.19
 =========================
+- BUGFIX(ProxyChannel.cxx) fix crash in RTP multiplexing
 - BUGFIX(gkauth.cxx) don't cut AliasAuth sigaddr regex at the first colon
 - BUGFIX(ProxyChannel.cxx) better checks a H.460.18 Facility only picks up the intended call
 - BUGFIX(RasTbl.cxx,ProxyChannel.cxx) fix crash when a H.460.18 Facility arrives on multiple connections, store Setup before sending SCI

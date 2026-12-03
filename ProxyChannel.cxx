@@ -1425,6 +1425,9 @@ public:
 	bool IsCaller() const { return m_isCaller; }
 	bool IsH245Master() const { return m_isH245Master; }
     bool IsRTPInactive(short session) const;
+#ifdef HAS_H46018
+	bool SetSessionMultiplexDestination(WORD session, bool isRTCP, const IPAndPortAddress & toAddress, H46019Side side);
+#endif
 
 
 protected:
@@ -1460,6 +1463,7 @@ protected:
 	RTPLogicalChannel *CreateRTPLogicalChannel(WORD sessionId, WORD flcn, RTPSessionTypes sessionType, const PIPSocket::Address & sourceIP);
 	RTPLogicalChannel *CreateFastStartLogicalChannel(WORD sessionId, RTPSessionTypes sessionType);
 	T120LogicalChannel *CreateT120LogicalChannel(WORD sessionId);
+	void AddRTPLogicalChannel(WORD flcn, WORD sessionId, RTPLogicalChannel * lc);
 	bool RemoveLogicalChannel(WORD flcn);
 	void ForgetLogicalChannel(const LogicalChannel * lc);
 	void DeleteLogicalChannel(LogicalChannel * lc);
@@ -1467,6 +1471,7 @@ protected:
 
 	std::map<WORD, LogicalChannel *> logicalChannels;
 	std::map<WORD, RTPLogicalChannel *> sessionIDs;
+	mutable PMutex m_sessionIDsMutex;	// protect sessionIDs and the channels found through it against the RTP multiplexing and housekeeping threads
 	std::map<WORD, RTPLogicalChannel *> fastStartLCs;
 	ProxyHandler *handler;
 	H245ProxyHandler *peer;
@@ -9677,12 +9682,11 @@ bool CallSignalSocket::OnSCICall(const H225_CallIdentifier & callID, H225_Transp
 
 void CallSignalSocket::SetSessionMultiplexDestination(WORD session, bool isRTCP, const IPAndPortAddress & toAddress, H46019Side side)
 {
+	// called from the multiplexed RTP reader thread, the handler may get deleted by the signaling thread at any time
+	PWaitAndSignal lock(m_h245handlerLock);
 	H245ProxyHandler * handler = dynamic_cast<H245ProxyHandler*>(m_h245handler);
 	if (handler) {
-		RTPLogicalChannel * rtplc = handler->FindRTPLogicalChannelBySessionID(session);
-		if (rtplc) {
-			rtplc->SetLCMultiplexDestination(isRTCP, toAddress, side);
-		} else {
+		if (!handler->SetSessionMultiplexDestination(session, isRTCP, toAddress, side)) {
 			PTRACE(1, "Error: No RTP channel found in SetSessionMultiplexDestination() session=" << session << " to=" << AsString(toAddress));
 		}
 	} else {
@@ -18517,7 +18521,7 @@ bool H245ProxyHandler::HandleFastStartResponse(H245_OpenLogicalChannel & olc, ca
 	if (isReverseLC) {
 		if (lc) {
 			if (!FindLogicalChannel(flcn)) {
-				logicalChannels[flcn] = sessionIDs[id] = lc;
+				AddRTPLogicalChannel(flcn, id, lc);
 				lc->SetChannelNumber(flcn);
 				lc->OnHandlerSwapped(hnat != NULL);
 				if (!UsesH46019())
@@ -18532,7 +18536,8 @@ bool H245ProxyHandler::HandleFastStartResponse(H245_OpenLogicalChannel & olc, ca
 				PTRACE(1, "Proxy\tError: RTP session " << id << " already has 2 logical channels, ignoring fastStart channel " << flcn);
 				lc = NULL;
 			} else {
-				logicalChannels[flcn] = sessionIDs[id] = lc = new RTPLogicalChannel(lc, flcn, hnat != NULL, sessionType);
+				lc = new RTPLogicalChannel(lc, flcn, hnat != NULL, sessionType);
+				AddRTPLogicalChannel(flcn, id, lc);
 				if (!lc->IsOpen()) {
 					PTRACE(1, "Proxy\tError: Can't create RTP logical channel " << flcn);
 					SNMP_TRAP(10, SNMPWarning, Network, "Can't create RTP logical channel " + PString(PString::Unsigned, flcn));
@@ -18542,7 +18547,7 @@ bool H245ProxyHandler::HandleFastStartResponse(H245_OpenLogicalChannel & olc, ca
 	} else {
 		if (lc) {
 			if (!peer->FindLogicalChannel(flcn)) {
-				peer->logicalChannels[flcn] = peer->sessionIDs[id] = lc;
+				peer->AddRTPLogicalChannel(flcn, id, lc);
 				lc->SetChannelNumber(flcn);
 				if (!UsesH46019())
 					peer->fastStartLCs.erase(iter);
@@ -18556,7 +18561,8 @@ bool H245ProxyHandler::HandleFastStartResponse(H245_OpenLogicalChannel & olc, ca
 				PTRACE(1, "Proxy\tError: RTP session " << id << " already has 2 logical channels, ignoring fastStart channel " << flcn);
 				lc = NULL;
 			} else {
-				peer->logicalChannels[flcn] = peer->sessionIDs[id] = lc = new RTPLogicalChannel(lc, flcn, hnat != NULL, sessionType);
+				lc = new RTPLogicalChannel(lc, flcn, hnat != NULL, sessionType);
+				peer->AddRTPLogicalChannel(flcn, id, lc);
 			}
 		}
 	}
@@ -18581,6 +18587,7 @@ void H245ProxyHandler::SetHandler(ProxyHandler * h)
 
 void H245ProxyHandler::UpdateLogicalChannelSessionID(WORD flcn, WORD id)
 {
+	PWaitAndSignal lock(m_sessionIDsMutex);
 	iterator flcnIter = logicalChannels.find(flcn);
 	siterator sessionIter = sessionIDs.find(0);	// update channel with temporary session ID 0
 	if ((flcnIter != logicalChannels.end())
@@ -18619,12 +18626,27 @@ RTPLogicalChannel * H245ProxyHandler::FindRTPLogicalChannelBySessionType(RTPSess
 bool H245ProxyHandler::IsRTPInactive(short session) const
 {
     bool inactive = false;
+    PWaitAndSignal lock(m_sessionIDsMutex);	// called from the housekeeping thread
     RTPLogicalChannel * lc = FindRTPLogicalChannelBySessionID(session);
     if (lc) {
         inactive = lc->IsRTPInactive();
     }
     return inactive;
 }
+
+#ifdef HAS_H46018
+bool H245ProxyHandler::SetSessionMultiplexDestination(WORD session, bool isRTCP, const IPAndPortAddress & toAddress, H46019Side side)
+{
+	// called from the multiplexed RTP reader thread: keep the lock while using the channel,
+	// so the signaling thread can't delete it underneath us (closeLogicalChannel)
+	PWaitAndSignal lock(m_sessionIDsMutex);
+	RTPLogicalChannel * rtplc = FindRTPLogicalChannelBySessionID(session);
+	if (!rtplc)
+		return false;
+	rtplc->SetLCMultiplexDestination(isRTCP, toAddress, side);
+	return true;
+}
+#endif
 
 void H245ProxyHandler::DumpChannels(const PString & msg, bool dumpPeer) const
 {
@@ -18702,7 +18724,7 @@ RTPLogicalChannel * H245ProxyHandler::CreateRTPLogicalChannel(WORD id, WORD flcn
 		}
 	}
 
-	logicalChannels[flcn] = sessionIDs[id] = lc;
+	AddRTPLogicalChannel(flcn, id, lc);
 	PTRACE(4, "RTP\tOpen logical channel " << flcn << " id " << id << " port " << lc->GetPort());
 	return lc;
 }
@@ -18738,6 +18760,12 @@ T120LogicalChannel * H245ProxyHandler::CreateT120LogicalChannel(WORD flcn)
 	return lc;
 }
 
+void H245ProxyHandler::AddRTPLogicalChannel(WORD flcn, WORD id, RTPLogicalChannel * lc)
+{
+	PWaitAndSignal lock(m_sessionIDsMutex);
+	logicalChannels[flcn] = sessionIDs[id] = lc;
+}
+
 bool H245ProxyHandler::RemoveLogicalChannel(WORD flcn)
 {
 	iterator iter = logicalChannels.find(flcn);
@@ -18752,6 +18780,7 @@ bool H245ProxyHandler::RemoveLogicalChannel(WORD flcn)
 // remove all references to a logical channel from the maps of this handler
 void H245ProxyHandler::ForgetLogicalChannel(const LogicalChannel * lc)
 {
+	PWaitAndSignal lock(m_sessionIDsMutex);
 	for (iterator i = logicalChannels.begin(); i != logicalChannels.end(); ) {
 		if (i->second == lc)
 			logicalChannels.erase(i++);
@@ -18779,6 +18808,8 @@ void H245ProxyHandler::DeleteLogicalChannel(LogicalChannel * lc)
 	ForgetLogicalChannel(lc);
 	if (peer)
 		peer->ForgetLogicalChannel(lc);
+	// once the channel is out of the maps of both handlers no other thread can find it any more,
+	// delete it without holding a sessionIDs mutex (the d'tor takes other locks)
 	delete lc;
 }
 
