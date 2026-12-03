@@ -7707,18 +7707,22 @@ void CallSignalSocket::OnConnect(SignalingMsg *msg)
 		&& connectBody.m_featureSet.HasOptionalField(H225_FeatureSet::e_neededFeatures)) {
 		unsigned unused = 0;
 		if (FindH460Descriptor(26, connectBody.m_featureSet.m_neededFeatures, unused)) {
-			// must reset .19 for called party, CP might have set it before UsesH46026() was set in 2nd ARQ
-			H245ProxyHandler * proxyhandler = dynamic_cast<H245ProxyHandler*>(m_h245handler);
-			if (proxyhandler) {
-				proxyhandler->SetTraversalRole(None);
-				proxyhandler->SetRequestRTPMultiplexing(false);
-				proxyhandler->SetUsesH46026(true);
+			// only use H.460.26 for this call when it is enabled, otherwise just remove the descriptor
+			if (Toolkit::Instance()->IsH46026Enabled()) {
+				// must reset .19 for called party, CP might have set it before UsesH46026() was set in 2nd ARQ
+				H245ProxyHandler * proxyhandler = dynamic_cast<H245ProxyHandler*>(m_h245handler);
+				if (proxyhandler) {
+					proxyhandler->SetTraversalRole(None);
+					proxyhandler->SetRequestRTPMultiplexing(false);
+					proxyhandler->SetUsesH46026(true);
+				}
+				if (m_call->GetCalledParty()) {
+					m_call->GetCalledParty()->SetTraversalRole(None);
+					m_call->GetCalledParty()->SetUsesH46026(true);
+				}
+			} else {
+				PTRACE(3, Type() << "\tIgnoring H.460.26 in Connect from " << GetName() << ": EnableH46026 is off");
 			}
-			if (m_call->GetCalledParty()) {
-				m_call->GetCalledParty()->SetTraversalRole(None);
-				m_call->GetCalledParty()->SetUsesH46026(true);
-			}
-
 			RemoveH460Descriptor(26, connectBody.m_featureSet.m_neededFeatures);
 		}
 	}
@@ -16056,8 +16060,9 @@ RTPLogicalChannel::~RTPLogicalChannel()
 		MultiplexedRTPHandler::Instance()->RemoveChannel(m_callNo, this);
 #endif
 #ifdef HAS_H46026
-	if (Toolkit::Instance()->IsH46026Enabled())
-		H46026RTPHandler::Instance()->RemoveChannel(m_callNo, this);
+	// always remove the channel from the H.460.26 sessions, not only when H.460.26 is enabled now:
+	// the session may have been created before a config reload switched it off
+	H46026RTPHandler::Instance()->RemoveChannel(m_callNo, this);
 #endif
 	// remove crypto engine from the RTP socket
 	// this waits until the RTP thread is done with this channel, so don't hold m_cryptoEngineMutex here
@@ -17541,7 +17546,11 @@ bool H245ProxyHandler::HandleOpenLogicalChannel(H245_OpenLogicalChannel & olc, c
                             H225_TransportAddress multiplexedRTPAddr;
                             H225_TransportAddress multiplexedRTCPAddr;
                             DWORD multiplexID = INVALID_MULTIPLEX_ID;
-                            if (ParseTraversalParameters(olc.m_genericInformation[i], payloadtype, keepAliveRTPAddr, keepAliveInterval,
+                            // only act on H.460.19 traversal parameters when H.460.18/.19 is enabled or the call leg has a
+                            // traversal role (eg. to a parent with [Endpoint] EnableH46018=1), they are removed in any case
+                            if ((Toolkit::Instance()->IsH46018Enabled() || GetTraversalRole() != None
+                                    || (peer && peer->GetTraversalRole() != None))
+                                && ParseTraversalParameters(olc.m_genericInformation[i], payloadtype, keepAliveRTPAddr, keepAliveInterval,
                                     multiplexedRTPAddr, multiplexedRTCPAddr, multiplexID)) {
                                 H245_UnicastAddress * control = NULL;
                                 if (h225Params && h225Params->HasOptionalField(H245_H2250LogicalChannelParameters::e_mediaControlChannel)
@@ -18026,7 +18035,11 @@ bool H245ProxyHandler::HandleOpenLogicalChannelAck(H245_OpenLogicalChannelAck & 
                             H225_TransportAddress multiplexedRTPAddr;
                             H225_TransportAddress multiplexedRTCPAddr;
                             DWORD multiplexID = INVALID_MULTIPLEX_ID;
-                            if (ParseTraversalParameters(olca.m_genericInformation[i], payloadtype, keepAliveRTPAddr, keepAliveInterval,
+                            // only act on H.460.19 traversal parameters when H.460.18/.19 is enabled or the call leg has a
+                            // traversal role (eg. to a parent with [Endpoint] EnableH46018=1), they are removed in any case
+                            if ((Toolkit::Instance()->IsH46018Enabled() || GetTraversalRole() != None
+                                    || (peer && peer->GetTraversalRole() != None))
+                                && ParseTraversalParameters(olca.m_genericInformation[i], payloadtype, keepAliveRTPAddr, keepAliveInterval,
                                     multiplexedRTPAddr, multiplexedRTCPAddr, multiplexID)) {
                                 m_remoteRequestsRTPMultiplexing = m_isRTPMultiplexingEnabled && (multiplexID != INVALID_MULTIPLEX_ID);
                                 if (m_requestRTPMultiplexing || m_remoteRequestsRTPMultiplexing) {
