@@ -538,6 +538,8 @@ Default: <tt>0</tt><newline>
 Enable support for H.460.18 and H.460.19. This feature is covered by patents held by Tandberg.
 If you don't use the official releases by the GNU Gatekeeper Project, make sure you have a
 valid license before enabling it.
+H.460.18 needs routed signaling, so this switch also turns on routed mode (GKRouted=1),
+even when direct mode is configured or the -d command line switch is used.
 
 <item><tt/H46018KeepAliveInterval=19/<newline>
 Default: <tt>19</tt><newline>

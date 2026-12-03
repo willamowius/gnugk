@@ -2823,8 +2823,9 @@ void GkClient::OnRCF(RasMsg *ras)
 	m_timer = m_ttl * 1000;
 	m_resend = m_retry;
 
-	// NAT handling
-	if (m_enableGnuGkNATTraversal && !m_enableH46018 && rcf.HasOptionalField(H225_RegistrationConfirm::e_nonStandardData)) {
+	// NAT handling (needs routed mode: there are no signaling handlers for the NAT socket in direct mode)
+	if (m_enableGnuGkNATTraversal && !m_enableH46018 && m_rasSrv->IsGKRouted()
+		&& rcf.HasOptionalField(H225_RegistrationConfirm::e_nonStandardData)) {
 		int iec = Toolkit::iecUnknown;
 		if (rcf.m_nonStandardData.m_nonStandardIdentifier.GetTag() == H225_NonStandardIdentifier::e_h221NonStandard) {
 			iec = Toolkit::Instance()->GetInternalExtensionCode((const H225_H221NonStandard&)rcf.m_nonStandardData.m_nonStandardIdentifier);

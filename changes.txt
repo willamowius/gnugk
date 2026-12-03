@@ -1,11 +1,14 @@
 Changes from 5.18 to 5.19
 =========================
 - new switch [RasSrv::RRQFeatures] AcceptPreemption= to enable H.460 registration priority (default off)
+- changed: EnableH46018=1 now always turns off direct mode
 - changed: H.460.18 traversal neighbors are required to have a password configured
 - SSH public key login for the status port: [GkStatus::Auth] jan=ssh-ed25519 AAAA... (several keys separated by ','),
   users with keys can't log in with a password
 - new switch [GkStatus::Auth] Ed25519Key= to use an Ed25519 host key for SSH status port access
   (default: /etc/ssh/ssh_host_ed25519_key, requires libssh >= 0.7.0)
+- BUGFIX(RasSrv.cxx) fix crash on H.460.18 incoming call indication in direct mode
+- BUGFIX(GkClient.cxx) ignore the parent's GnuGk NAT socket request in direct mode (fixes crash)
 - BUGFIX(ProxyChannel.cxx) fix use-after-free in reverse H.460.18 Setup
 - BUGFIX(ProxyChannel.cxx,RasTbl.cxx) don't mark an out-of-zone caller as H.460.19 client when EnableH46018=0
 - BUGFIX(RasTbl.*,RasSrv.cxx) remove unused assigned gatekeeper from endpoint record, lock endpoint record

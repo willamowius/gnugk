@@ -2006,11 +2006,7 @@ void Gatekeeper::Main()
 	if (args.HasOption('r'))
 		RasSrv->SetRoutedMode(true, (args.GetOptionCount('r') > 1 || args.HasOption("h245routed")));
 	else if (args.HasOption('d'))
-		RasSrv->SetRoutedMode(false, false);
-#ifdef HAS_H235_MEDIA
-    else if (Toolkit::Instance()->IsH235HalfCallMediaEnabled())
-        RasSrv->SetRoutedMode(true, true);
-#endif
+		RasSrv->SetRoutedMode(false, false);	// features that need routed mode switch it on anyway (see SetRoutedMode())
 	else
 		RasSrv->SetRoutedMode();
 

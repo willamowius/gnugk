@@ -863,6 +863,28 @@ void RasServer::SetRoutedMode()
 
 void RasServer::SetRoutedMode(bool routedSignaling, bool routedH245)
 {
+	// some features only work with routed signaling, they turn on routed mode
+	// (here, so it applies at startup, with the -d switch and on config reloads alike)
+	PString needsRouted;
+#ifdef HAS_H235_MEDIA
+	if (Toolkit::Instance()->IsH235HalfCallMediaEnabled()) {
+		needsRouted = "H.235 half-call media";
+		routedH245 = true;	// half-call media also needs H.245 routing
+	}
+#endif
+#ifdef HAS_H46018
+	if (Toolkit::Instance()->IsH46018Enabled() && needsRouted.IsEmpty())
+		needsRouted = "EnableH46018=1";
+#endif
+	if (!needsRouted.IsEmpty() && !routedSignaling) {
+		PString msg = "WARNING: " + needsRouted + " requires routed mode, switching to routed signaling (GKRouted=1)";
+		cerr << msg << endl;
+		PTRACE(0, msg);
+		GkStatus::Instance()->SignalStatus(msg + "\r\n");
+		SNMP_TRAP(7, SNMPError, Configuration, msg);
+		routedSignaling = true;
+	}
+
 	GKRoutedSignaling = routedSignaling;
 	if (GKRoutedSignaling) {
 		if (sigHandler)
