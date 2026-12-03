@@ -604,6 +604,7 @@ const char * KnownConfigEntries[][2] = {
 	{ "RasSrv::RRQFeatures", "AcceptEndpointIdentifier" },
 	{ "RasSrv::RRQFeatures", "AcceptGatewayPrefixes" },
 	{ "RasSrv::RRQFeatures", "AcceptMCUPrefixes" },
+	{ "RasSrv::RRQFeatures", "AcceptPreemption" },
 	{ "RasSrv::RRQFeatures", "AccHTTPLink" },
 	{ "RasSrv::RRQFeatures", "AliasTypeFilter" },
 	{ "RasSrv::RRQFeatures", "AuthenticatedAliasesOnly" },

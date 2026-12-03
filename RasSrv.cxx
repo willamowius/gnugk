@@ -2047,8 +2047,9 @@ template<> bool RasPDU<H225_GatekeeperRequest>::Process()
 #endif // HAS_H460P
 
 #ifdef HAS_H460PRE
-		// check if client supports preemption
-		if (request.HasOptionalField(H225_GatekeeperRequest::e_featureSet)) {
+		// check if client supports preemption (and we allow it)
+		if (request.HasOptionalField(H225_GatekeeperRequest::e_featureSet)
+			&& GkConfig()->GetBoolean("RasSrv::RRQFeatures", "AcceptPreemption", false)) {
 			H460_FeatureSet fs = H460_FeatureSet(request.m_featureSet);
 			if (fs.HasFeature(OpalOID(OID6))) {
 				gcf.IncludeOptionalField(H225_GatekeeperConfirm::e_featureSet);
@@ -2339,7 +2340,9 @@ bool RegistrationRequestPDU::Process()
 #endif // HAS_H460P
 
 #ifdef HAS_H460PRE
-		if (fs.HasFeature(rPriFS)) {
+		// registration priority and pre-emption let a new registration take over the aliases of an
+		// existing endpoint (and end its calls), so only accept them when explicitly allowed
+		if (fs.HasFeature(rPriFS) && GkConfig()->GetBoolean("RasSrv::RRQFeatures", "AcceptPreemption", false)) {
 			H460_FeatureOID * feat = (H460_FeatureOID *)fs.GetFeature(rPriFS);
 			if (feat->Contains(OID6_Priority) && HasH460Content(feat->Value(PString(OID6_Priority)), H225_Content::e_number8)) {
 				unsigned prior = feat->Value(PString(OID6_Priority));

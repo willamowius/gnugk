@@ -122,6 +122,17 @@ A MCU can register its prefixes with the gatekeeper by sending
 <bf/supportedPrefixes/ in the <bf/terminalType/ field of the RRQ.
 This option defines whether to accept the specified prefixes of a MCU.
 
+<item><tt/AcceptPreemption=1/<newline>
+Default: <tt/0/<newline>
+<p>
+Accept the H.460 registration priority and pre-emption feature (OID 1.3.6.1.4.1.17090.0.6)
+from endpoints. With this feature an endpoint that registers with a higher priority or asks
+for pre-emption takes over the aliases of an endpoint that is already registered with them:
+the existing endpoint's calls are disconnected and it is unregistered.
+Only enable this if all endpoints that may register are trusted, because any endpoint that can
+register can then take over any registered alias. When disabled, the feature is ignored and
+conflicting registrations are rejected with duplicateAlias as usual.
+
 
 <item><tt/OverwriteEPOnSameAddress=1/<newline>
 Default: <tt/0/<newline>

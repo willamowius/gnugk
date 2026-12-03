@@ -1,5 +1,6 @@
 Changes from 5.18 to 5.19
 =========================
+- new switch [RasSrv::RRQFeatures] AcceptPreemption= to enable H.460 registration priority (default off)
 - changed: H.460.18 traversal neighbors are required to have a password configured
 - SSH public key login for the status port: [GkStatus::Auth] jan=ssh-ed25519 AAAA... (several keys separated by ','),
   users with keys can't log in with a password
