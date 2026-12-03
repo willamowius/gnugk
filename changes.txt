@@ -7,6 +7,7 @@ Changes from 5.18 to 5.19
   users with keys can't log in with a password
 - new switch [GkStatus::Auth] Ed25519Key= to use an Ed25519 host key for SSH status port access
   (default: /etc/ssh/ssh_host_ed25519_key, requires libssh >= 0.7.0)
+- BUGFIX(gksql_odbc.cxx) escape backslashes if the ODBC data source doesn't answer the backslash probe, also probe with the Oracle, DB2 and Firebird dummy tables
 - BUGFIX(GkClient.h) make sure child gatekeeper sends always different CAT tokens
 - BUGFIX(RasSrv.cxx) fix crash on H.460.18 incoming call indication in direct mode
 - BUGFIX(GkClient.cxx) ignore the parent's GnuGk NAT socket request in direct mode (fixes crash)

@@ -513,30 +513,51 @@ GkSQLConnection::SQLConnPtr GkODBCConnection::CreateNewConnection(
 	// MySQL / MariaDB (unless sql_mode contains NO_BACKSLASH_ESCAPES) treat a backslash inside
 	// a string literal as an escape character, so doubling the quotes alone is not enough to
 	// keep a value inside its literal. Ask the session how it reads '\\': a data source with
-	// backslash escapes returns 1 character, one that follows the SQL standard returns 2
-	// (or rejects a SELECT without FROM, which is treated as standard).
-	bool backslashEscapes = false;
-	SQLHSTMT stmt = SQL_NULL_HSTMT;
-	r = (*g_SQLAllocHandle)(SQL_HANDLE_STMT, conn, &stmt);
-	if (SQL_SUCCEEDED(r)) {
+	// backslash escapes returns 1 character, one that follows the SQL standard returns 2.
+	// Data sources that reject a SELECT without FROM are asked with their dummy table.
+	// Without an answer (eg. the backend accepts logins, but can't execute statements, yet) we
+	// escape backslashes: that may double backslashes in the data on a SQL standard data source,
+	// but never lets a value break out of its literal.
+	static const char * const probes[] = {
+		"SELECT '\\\\'",
+		"SELECT '\\\\' FROM DUAL",				// Oracle
+		"SELECT '\\\\' FROM SYSIBM.SYSDUMMY1",	// DB2
+		"SELECT '\\\\' FROM RDB$DATABASE"		// Firebird
+	};
+	bool backslashEscapes = true;
+	bool probeAnswered = false;
+	const PTime probeStart;
+	for (unsigned i = 0; i < PARRAYSIZE(probes) && !probeAnswered; ++i) {
+		// a rejected statement fails at once, don't try every form on a data source that doesn't respond
+		if ((PTime() - probeStart).GetSeconds() >= 10)
+			break;
+		SQLHSTMT stmt = SQL_NULL_HSTMT;
+		r = (*g_SQLAllocHandle)(SQL_HANDLE_STMT, conn, &stmt);
+		if (!SQL_SUCCEEDED(r)) {
+			PTRACE(1, GetName() << "\tFailed to allocate an ODBC statement handle: " << GetODBCDiagMsg(r, SQL_HANDLE_DBC, conn));
+			break;
+		}
 		char data[8];
 		SQLLEN indicator = 0;
 		memset(data, 0, sizeof(data));
 		(*g_SQLSetStmtAttr)(stmt, SQL_ATTR_QUERY_TIMEOUT, reinterpret_cast<SQLPOINTER>(10), 0);
-		r = (*g_SQLExecDirect)(stmt, reinterpret_cast<SQLCHAR*>(const_cast<char*>("SELECT '\\\\'")), SQL_NTS);
+		r = (*g_SQLExecDirect)(stmt, reinterpret_cast<SQLCHAR*>(const_cast<char*>(probes[i])), SQL_NTS);
 		if (SQL_SUCCEEDED(r))
 			r = (*g_SQLFetch)(stmt);
 		if (SQL_SUCCEEDED(r))
 			r = (*g_SQLGetData)(stmt, 1, SQL_C_CHAR, data, sizeof(data), &indicator);
-		if (SQL_SUCCEEDED(r) && indicator != SQL_NULL_DATA) {
+		if (SQL_SUCCEEDED(r) && indicator != SQL_NULL_DATA
+				&& (strcmp(data, "\\") == 0 || strcmp(data, "\\\\") == 0)) {
 			backslashEscapes = (strcmp(data, "\\") == 0);
+			probeAnswered = true;
 			PTRACE(5, GetName() << "\tBackslash is " << (backslashEscapes ? "an" : "no") << " escape character in string literals");
 		} else {
-			PTRACE(3, GetName() << "\tCould not determine how the data source handles backslashes, assuming SQL standard: " << GetODBCDiagMsg(r, SQL_HANDLE_STMT, stmt));
+			PTRACE(5, GetName() << "\tNo usable answer to " << probes[i] << ": " << GetODBCDiagMsg(r, SQL_HANDLE_STMT, stmt));
 		}
 		(*g_SQLFreeHandle)(SQL_HANDLE_STMT, stmt);
-	} else {
-		PTRACE(1, GetName() << "\tFailed to allocate an ODBC statement handle: " << GetODBCDiagMsg(r, SQL_HANDLE_DBC, conn));
+	}
+	if (!probeAnswered) {
+		PTRACE(1, GetName() << "\tCould not determine how the data source handles backslashes, escaping them");
 	}
 
 	return new GkODBCConnWrapper(id, conn, m_database, backslashEscapes);
