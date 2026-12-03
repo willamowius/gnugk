@@ -2017,6 +2017,7 @@ endptr RegistrationTable::InternalInsertOZEP(const H225_Setup_UUIE & setupBody, 
 		for (PINDEX i = 0; i < data.GetSize(); i++) {
 		H460_Feature & feat = (H460_Feature &)data[i];
 
+#ifdef HAS_H46018
 		 if (feat.GetFeatureID() == H460_FeatureID(19) && Toolkit::Instance()->IsH46018Enabled()) {
 			ep->SetNAT(true);
 			PIPSocket::Address ip;  WORD port;
@@ -2024,6 +2025,7 @@ endptr RegistrationTable::InternalInsertOZEP(const H225_Setup_UUIE & setupBody, 
 			ep->SetNATAddress(ip, port);
 			ep->SetTraversalRole(TraversalClient);
 		 }
+#endif
 
 		 if (feat.GetFeatureID() == H460_FeatureID(24)) {
 			ep->SetUsesH46023(true);
