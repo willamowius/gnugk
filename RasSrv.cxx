@@ -3149,7 +3149,6 @@ bool RegistrationRequestPDU::Process()
 #ifdef h323v6
 		// Assigned GKs
 		if (request.HasOptionalField(H225_RegistrationRequest::e_assignedGatekeeper)) {
-			ep->SetAssignedGatekeeper(rcf.m_assignedGatekeeper);
 			PString alias;
 			// GetAliases() returns a copy: a concurrent URQ may empty the list between 2 calls
 			H225_ArrayOf_AliasAddress aliases = ep->GetAliases();

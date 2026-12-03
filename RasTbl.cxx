@@ -1393,10 +1393,12 @@ void EndpointRec::SetUsesH460P(bool uses)
 
 #ifdef HAS_H460P
 	GkPresence & handler = Toolkit::Instance()->GetPresenceHandler();
+	// use a copy made under the lock: a parallel RRQ may replace the aliases (don't hold the lock during presence queries)
+	const H225_ArrayOf_AliasAddress aliases = GetAliases();
 	if (uses)
-	   handler.RegisterEndpoint(m_endpointIdentifier, m_terminalAliases);
+	   handler.RegisterEndpoint(m_endpointIdentifier, aliases);
 	else
-	   handler.UnRegisterEndpoint(m_terminalAliases);
+	   handler.UnRegisterEndpoint(aliases);
 	m_usesH460P = uses;
 #endif
 #ifdef HAS_H460P_VER_3
@@ -1505,6 +1507,7 @@ WORD EndpointRec::GetNextCRV()
 
 H323TransportAddress EndpointRec::GetTLSAddress() const
 {
+	PWaitAndSignal lock(m_usedLock);
 	// check if m_tlsAddress is valid
 	PIPSocket::Address addr;
 	if (!m_tlsAddress.GetIpAddress(addr) || addr.IsAny()) {
@@ -1521,30 +1524,54 @@ H323TransportAddress EndpointRec::GetTLSAddress() const
 #ifdef HAS_LANGUAGE
 bool EndpointRec::SetAssignedLanguage(const H225_RegistrationRequest_language & rrqLang, H225_RegistrationConfirm_language & rcfLang)
 {
+	// parallel RRQs of the same endpoint run in different threads: build the new list in a local
+	// (without holding the lock during the assigned language lookup, it may query a database)
+	// and replace the member under the lock
 	// a full RRQ replaces the list of languages, don't accumulate them over re-registrations:
 	// H323GetLanguages() only appends and the list would eventually exceed the max. ASN.1 array size of the RCF
-	m_languages.RemoveAll();
-	H323GetLanguages(m_languages, rrqLang);
+	PStringList languages;
+	H323GetLanguages(languages, rrqLang);
 
 	PStringArray langs;
-	bool loadLanguage = Toolkit::Instance()->GetAssignedLanguages().GetLanguage(m_terminalAliases, langs);
+	bool loadLanguage = Toolkit::Instance()->GetAssignedLanguages().GetLanguage(GetAliases(), langs);
 	// If we have assigned Aliases then replace the existing list of languages
 	if (loadLanguage) {
-		m_languages.RemoveAll();
-		m_languages = langs;
+		languages.RemoveAll();
+		for (PINDEX i = 0; i < langs.GetSize(); ++i)
+			languages.AppendString(langs[i]);
 	}
 
-	return H323SetLanguages(m_languages,rcfLang);
+	SetLanguages(languages);
+	return H323SetLanguages(languages, rcfLang);
 }
 
 bool EndpointRec::SetAssignedLanguage(H225_LocationConfirm_language & lcfLang)
 {
-	return H323SetLanguages(m_languages, lcfLang);
+	return H323SetLanguages(GetLanguages(), lcfLang);
 }
 #endif
 
+void EndpointRec::SetLanguages(const PStringList & languages)
+{
+	PWaitAndSignal lock(m_usedLock);
+	// copy the elements, assigning the list would share them with the caller's list
+	m_languages.RemoveAll();
+	for (PINDEX i = 0; i < languages.GetSize(); ++i)
+		m_languages.AppendString(languages[i]);
+}
+
+PStringList EndpointRec::GetLanguages() const
+{
+	PWaitAndSignal lock(m_usedLock);
+	PStringList languages;
+	for (PINDEX i = 0; i < m_languages.GetSize(); ++i)
+		languages.AppendString(m_languages[i]);
+	return languages;
+}
+
 PString EndpointRec::GetDefaultLanguage()
 {
+	PWaitAndSignal lock(m_usedLock);
 	if (m_languages.GetSize() > 0)
 		return m_languages[0];
 	else

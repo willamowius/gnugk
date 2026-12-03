@@ -225,7 +225,6 @@ public:
 
 	void SetPriority(int priority) { m_registrationPriority = priority; }
 	void SetPreemption(bool support) { m_registrationPreemption = support; }
-	void SetAssignedGatekeeper(const H225_AlternateGK & gk) { m_assignedGatekeeper = gk; }
 	bool SetAssignedAliases(H225_ArrayOf_AliasAddress & assigned);
 
 
@@ -343,7 +342,7 @@ public:
 
 	void SetUseTLS(bool val) { m_useTLS = val; }
 	bool UseTLS() const { return m_useTLS; }
-	void SetTLSAddress(const H323TransportAddress & addr) { m_tlsAddress = addr; }
+	void SetTLSAddress(const H323TransportAddress & addr) { PWaitAndSignal lock(m_usedLock); m_tlsAddress = addr; }
 	H323TransportAddress GetTLSAddress() const;
 	void SetUseIPSec(bool val) { m_useIPSec = val; }
 	bool UseIPSec() const { return m_useIPSec; }
@@ -352,8 +351,9 @@ public:
 	bool SetAssignedLanguage(const H225_RegistrationRequest_language & rrqLang, H225_RegistrationConfirm_language & rcfLang);
 	bool SetAssignedLanguage(H225_LocationConfirm_language & lcfLang);
 #endif // HAS_LANGUAGE
-	void SetLanguages(const PStringList & languages) { m_languages = languages; }
-	const PStringList & GetLanguages() { return m_languages; }
+	void SetLanguages(const PStringList & languages);
+	// returns a copy: parallel RRQs of the endpoint replace the list
+	PStringList GetLanguages() const;
 	PString GetDefaultLanguage();
 
 	bool AddCallingPartyToSourceAddress() const { return m_addCallingPartyToSourceAddress; }
@@ -455,8 +455,6 @@ protected:
 	/// Support Registration PreEmption
 	bool m_registrationPreemption;
 
-    /// Assigned Gatekeeper
-	H225_AlternateGK m_assignedGatekeeper;
 	/// cause code translation
 	std::map<unsigned, unsigned> m_receivedCauseMap;
 	std::map<unsigned, unsigned> m_sentCauseMap;
