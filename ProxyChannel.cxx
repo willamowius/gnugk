@@ -2376,6 +2376,11 @@ ProxySocket::Result CallSignalSocket::ReceiveData()
 #ifdef HAS_H46017
 		if (m_isnatsocket && !IsOpen()) {
 			RegistrationTable::Instance()->OnNATSocketClosed(this);
+			if (m_call) {
+				// end the call properly (CDR, accounting, capacity), CleanupCall() only detaches it
+				m_call->SetDisconnectCause(Q931::ProtocolErrorUnspecified);
+				RemoveCall();
+			}
 			CleanupCall();
 		}
 #endif
@@ -8985,6 +8990,21 @@ void CallSignalSocket::OnInformation(SignalingMsg * msg)
 		if (q931.HasIE(Q931::CallStateIE)) {
 			buf = q931.GetIE(Q931::CallStateIE);
 			if (buf.GetSize() > 0 && buf[0] == Q931::CallState_DisconnectRequest) {
+				PIPSocket::Address peerAddr;
+				GetPeerAddress(peerAddr);
+				UnmapIPv4Address(peerAddr);
+				if (ep && ep->GetNATIP() != peerAddr) {
+					PTRACE(2, Type() << "\t" << GetName() << " ignoring NAT disconnect request for EPID " << epid
+						<< ", sent from another IP than the endpoint's (" << AsString(ep->GetNATIP()) << ")");
+					m_result = NoData;
+					return;
+				}
+				if (m_call) {
+					// a call uses this socket: end it properly (CDR, accounting, capacity) before closing the socket
+					PTRACE(3, Type() << "\t" << GetName() << " NAT disconnect request ends call " << m_call->GetCallNumber());
+					m_call->SetDisconnectCause(Q931::NormalCallClearing);
+					RemoveCall();
+				}
 				if (ep) {
 					CallSignalSocket *natsocket = ep->GetAndRemoveSocket();
 					if (natsocket != NULL && natsocket != this) {
