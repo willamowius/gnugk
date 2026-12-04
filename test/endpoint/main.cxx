@@ -163,6 +163,7 @@ struct CallStats {
 	DWORD rtpReceivedAtResume;	// --pause-after: received when we sent the full capability set again
 	bool paused;	// --pause-after: the pause and resume were sent
 	bool fastStart = false;	// the media channels were opened with fastStart
+	bool mediaTunneled = false;	// H.460.26: the media goes over the TCP connection to the gatekeeper
 	PInt64 durationMs;
 	PString txCodec;	// audio codec we send, eg. "G.711-uLaw-64k"
 	PString rxCodec;	// audio codec we receive
@@ -691,6 +692,9 @@ public:
 		H323Channel * rx = connection->FindChannel(RTP_Session::DefaultAudioSessionID, true);
 		{
 			PWaitAndSignal lock(m_mutex);
+#ifdef H323_H46026
+			m_stats.mediaTunneled = connection->H46026IsMediaTunneled();
+#endif
 			if (tx != NULL)
 				m_stats.txCodec = tx->GetCapability().GetFormatName();
 			if (rx != NULL)
@@ -1080,6 +1084,7 @@ void GkTestEp::Main()
 		"-t120-connect."
 		"-h245-address:"
 		"-h46017."
+		"-h46026."
 		"-h235-media."
 		"-user-input:"
 		"-user-input-mode:"
@@ -1144,6 +1149,7 @@ void GkTestEp::Main()
 			"                       for our T.120 channel, send \"version\", report t120Connected and the answer as t120Reply\n"
 			"  --h245-address ip:port  callee: announce this H.245 address in the CallProceeding\n"
 			"  --h46017             register and signal over one TCP connection to the gatekeeper (H.460.17)\n"
+			"  --h46026             with --h46017: send the media over that TCP connection too (H.460.26)\n"
 			"  --h235-media         offer H.235.6 media encryption (AES 128)\n"
 			"  --user-input text    send this user input 1 second into the call\n"
 			"  --user-input-mode m  how to send it: string (H.245 alphanumeric, default), tone (H.245 signal)\n"
@@ -1234,6 +1240,11 @@ void GkTestEp::Main()
 	ep->SetCapability(0, 0, new H323_G711Capability(H323_G711Capability::ALaw));
 	ep->AddAllUserInputCapabilities(0, P_MAX_INDEX);
 
+	if (args.HasOption("h46026") && !args.HasOption("h46017")) {
+		cerr << "--h46026 needs --h46017 (H.460.26 tunnels the media over the H.460.17 connection)" << endl;
+		SetTerminationValue(2);
+		return;
+	}
 #ifdef H323_H460
 	if (args.HasOption("h46018") || args.HasOption("h46017")) {
 		ep->H46018Enable(args.HasOption("h46018"));
@@ -1251,7 +1262,13 @@ void GkTestEp::Main()
 		ep->H46023Enable(false);
 #endif
 #ifdef H323_H46026
-		ep->H46026Enable(false);
+		ep->H46026Enable(args.HasOption("h46026"));
+#else
+		if (args.HasOption("h46026")) {
+			cerr << "H323Plus was built without H.460.26" << endl;
+			SetTerminationValue(2);
+			return;
+		}
 #endif
 		// the application has to load the base feature set, otherwise the H.460 features of a call have no
 		// endpoint (H.460.19 isn't offered in the Setup, H323Plus crashes on a multiplexing Connect)
@@ -1438,6 +1455,7 @@ void GkTestEp::Main()
 			<< "  \"durationMs\": " << stats.durationMs << ",\n"
 			<< "  \"h245Tunneling\": " << (stats.h245Tunneling ? "true" : "false") << ",\n"
 			<< "  \"fastStart\": " << (stats.fastStart ? "true" : "false") << ",\n"
+			<< "  \"mediaTunneled\": " << (stats.mediaTunneled ? "true" : "false") << ",\n"
 			<< "  \"calledNumber\": " << JSONString(stats.calledNumber) << ",\n"
 			<< "  \"callingNumber\": " << JSONString(stats.callingNumber) << ",\n"
 			<< "  \"calledTON\": " << stats.calledTON << ",\n"

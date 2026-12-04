@@ -1,4 +1,4 @@
-"""NAT without H.460.18, H.460.17, fake RTP from a third host (RTP injection and RTP bleed), RTP inactivity,
+"""NAT without H.460.18, H.460.17, H.460.26 (media over TCP), fake RTP from a third host (RTP injection and RTP bleed), RTP inactivity,
 H.235 half-call media encryption and running out of RTP proxy ports."""
 
 import subprocess
@@ -99,6 +99,100 @@ def test_h46017(start_gk, workdir, capture, direction):
     check_media(caller, callee)
     assert not pcap.count(capture, "UDP", dst=GK, dport=lambda p: p == 1719), "RAS over UDP"
     assert pcap.ports_used(capture, GK, "UDP", 40000, 41999), "media didn't go through the proxy"
+    cdrs = gk.cdrs()
+    assert len(cdrs) == 1 and cdrs[0]["cause"] == "16", cdrs
+    assert gk.wait_no_calls()
+
+
+@pytest.mark.parametrize("direction", ["h46017-calls", "h46018-calls"])
+def test_h46017_h46018(start_gk, workdir, direction):
+    """an H.460.17 endpoint behind nat1 and an H.460.18/.19 endpoint behind nat2 call each other (both ways): both
+    send their media to GnuGk's RTP proxy (from behind their NAT, there is no other way to reach them) and get the
+    other's media from it"""
+    gk = start_gk({"RoutedMode": {"EnableH46017": "1", "EnableH46018": "1"}})
+    gk.require("h46017", "h46018")
+    h46017 = Endpoint(workdir, "priv1", "ep17", h46017=True, faststart=False)
+    h46018 = Endpoint(workdir, "priv2", "ep18", h46018=True, faststart=False)
+    with pcap.capture_on(workdir, "priv1") as pcap17, pcap.capture_on(workdir, "priv2") as pcap18:
+        if direction == "h46017-calls":
+            caller, callee = run_call(gk, h46017, "ep18", callee=h46018, duration=4)
+        else:
+            caller, callee = run_call(gk, h46018, "ep17", callee=h46017, duration=4)
+    assert caller["registered"] and callee["registered"], (caller, callee)
+    assert caller["connected"] and callee["connected"], caller
+    check_media(caller, callee)
+    for host, capture_file in (("priv1", pcap17), ("priv2", pcap18)):
+        ip, proxy = topology.HOST_IPS[host], (lambda p: 40000 <= p <= 41999)
+        assert pcap.count(capture_file, "UDP", src=ip, dst=GK, dport=proxy) > 100, \
+            "%s didn't send its media to the RTP proxy" % host
+        assert pcap.count(capture_file, "UDP", src=GK, dst=ip, sport=proxy) > 100, \
+            "%s got no media from the RTP proxy" % host
+    cdrs = gk.cdrs()
+    assert len(cdrs) == 1 and cdrs[0]["cause"] == "16", cdrs
+    assert gk.wait_no_calls()
+
+
+# ---- H.460.26
+
+H46026_CALLS = {
+    # name: (the other endpoint: "h46026" (public), "h46017" (public, without .26), "udp" (public, plain RAS) or
+    #        "h46018" (behind nat2, H.460.18/.19), the H.460.26 endpoint calls)
+    "both-from-nat": ("h46026", True),
+    "both-to-nat": ("h46026", False),
+    "to-h46017-only": ("h46017", True),
+    "from-h46017-only": ("h46017", False),
+    "to-udp": ("udp", True),
+    "from-udp": ("udp", False),
+    "to-h46018": ("h46018", True),
+    "from-h46018": ("h46018", False),
+}
+
+
+@pytest.mark.parametrize("call", list(H46026_CALLS))
+def test_h46026(start_gk, workdir, capture, call):
+    """EnableH46026=1: an endpoint behind NAT that registered with H.460.17 and H.460.26 sends and gets its media
+    tunneled over its TCP connection to GnuGk, there is no UDP on its host at all; media flows both ways, to and
+    from a public endpoint that also tunnels its media, a public one that uses H.460.17 without H.460.26, a public
+    one that registers over UDP and an H.460.18/.19 endpoint behind another NAT (for the last three GnuGk moves the
+    media between the tunnel and its RTP proxy)"""
+    peer, from_nat = H46026_CALLS[call]
+    gk = start_gk({"RoutedMode": {"EnableH46017": "1", "EnableH46018": "1", "EnableH46026": "1"}})
+    gk.require("h46017", "h46026")
+    nated = Endpoint(workdir, "priv1", "nated", h46017=True, h46026=True, faststart=False)
+    peer_host = "priv2" if peer == "h46018" else "pub2"
+    public = Endpoint(workdir, peer_host, "public", h46017=(peer in ("h46026", "h46017")), h46026=(peer == "h46026"),
+                      h46018=(peer == "h46018"), faststart=False)
+    with pcap.capture_on(workdir, "priv1") as nated_pcap, pcap.capture_on(workdir, peer_host) as public_pcap:
+        if from_nat:
+            caller, callee = run_call(gk, nated, "public", callee=public, duration=4)
+        else:
+            caller, callee = run_call(gk, public, "nated", callee=nated, duration=4)
+    nated_result, public_result = (caller, callee) if from_nat else (callee, caller)
+    assert caller["registered"] and callee["registered"], (caller, callee)
+    assert caller["connected"] and callee["connected"], caller
+    assert nated_result["mediaTunneled"], "the nated endpoint didn't tunnel its media: %s" % nated_result
+    assert public_result["mediaTunneled"] == (peer == "h46026"), public_result
+    check_media(caller, callee)
+    assert nated_result["rtpSent"] > 150, nated_result	# 4 seconds of G.711 with 20 ms frames: about 200
+    assert pcap.count(nated_pcap, "UDP") == 0, "the H.460.26 endpoint's host saw UDP"
+    # the media is in the TCP connection to GnuGk's signaling port (H323Plus puts several RTP packets into one
+    # segment, so count bytes): each RTP packet has 160 bytes of G.711 and a 12 byte header
+    nated_ip, signaling = topology.HOST_IPS["priv1"], (lambda p: p == 1720)
+    for direction, received, sent in (("to", pcap.payload_bytes(nated_pcap, src=nated_ip, dst=GK, dport=signaling),
+                                       nated_result["rtpSent"]),
+                                      ("from", pcap.payload_bytes(nated_pcap, src=GK, dst=nated_ip, sport=signaling),
+                                       nated_result["rtpReceived"])):
+        assert received >= 172 * sent, \
+            "only %d bytes went over TCP %s GnuGk for %d RTP packets" % (received, direction, sent)
+    if peer == "h46026":
+        assert pcap.count(public_pcap, "UDP") == 0, "the public H.460.26 endpoint's host saw UDP"
+        assert not pcap.ports_used(capture, GK, "UDP", 40000, 41999), "media went over UDP through the proxy"
+    else:
+        public_ip = topology.HOST_IPS[peer_host]
+        assert pcap.count(public_pcap, "UDP", src=public_ip, dst=GK, dport=lambda p: 40000 <= p <= 41999) > 100, \
+            "the other endpoint's media didn't go to the RTP proxy"
+        assert pcap.count(public_pcap, "UDP", src=GK, dst=public_ip, sport=lambda p: 40000 <= p <= 41999) > 100, \
+            "the RTP proxy didn't send the media to the other endpoint"
     cdrs = gk.cdrs()
     assert len(cdrs) == 1 and cdrs[0]["cause"] == "16", cdrs
     assert gk.wait_no_calls()

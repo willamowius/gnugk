@@ -21,7 +21,7 @@ class Endpoint:
                  md5_unsigned=None, reject=None, hangup_after=None, tunneling=True, name=None, no_gk=False,
                  answer_delay=None, listen_port=None, bandwidth=None, brq=None, add_aliases=None,
                  gateway=False, ipv6=False, gk="gk", h46019m=False, t120=False, h245_address=None,
-                 t120_address=None, t120_ack=False, t120_connect=False, t120_encrypted=False, h46017=False, h235_media=False, user_input=None, user_input_mode=None, pause_after=None):
+                 t120_address=None, t120_ack=False, t120_connect=False, t120_encrypted=False, h46017=False, h46026=False, h235_media=False, user_input=None, user_input_mode=None, pause_after=None):
         """password: register with MD5 tokens, or H.235.1 tokens with h2351 (also in the call Setup,
         or in all Q.931 messages with full_q931). md5_unsigned: RAS messages to send without MD5 token,
         eg. ["URQ", "DRQ"]. reject: refuse incoming calls, "busy" or "denied".
@@ -46,6 +46,7 @@ class Endpoint:
         t120_connect: connect to the separate stack address in a T.120 OLC we receive or in the OLCAck for our
         T.120 channel, send "version", report t120Connected and the answer as t120Reply
         h46017: register and signal over one TCP connection to the gatekeeper (H.460.17)
+        h46026: with h46017, send the media over that TCP connection too (H.460.26)
         h235_media: offer H.235.6 media encryption
         user_input: send this text as user input 1 second into the call, user_input_mode: "string" (H.245
         alphanumeric, default), "tone" (H.245 signal) or "q931" (keypad IE)
@@ -78,6 +79,7 @@ class Endpoint:
         self.t120_connect = t120_connect
         self.t120_encrypted = t120_encrypted
         self.h46017 = h46017
+        self.h46026 = h46026
         self.h235_media = h235_media
         self.user_input = user_input
         self.user_input_mode = user_input_mode
@@ -129,6 +131,8 @@ class Endpoint:
             args.append("--t120-encrypted")
         if self.h46017:
             args.append("--h46017")
+        if self.h46026:
+            args.append("--h46026")
         if self.h235_media:
             args.append("--h235-media")
         if self.user_input is not None:
