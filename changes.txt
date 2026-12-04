@@ -7,6 +7,7 @@ Changes from 5.18 to 5.19
   users with keys can't log in with a password
 - new switch [GkStatus::Auth] Ed25519Key= to use an Ed25519 host key for SSH status port access
   (default: /etc/ssh/ssh_host_ed25519_key, requires libssh >= 0.7.0)
+- BUGFIX(RasSrv.cxx) fix matching keep-alive RRQs and URQs without endpoint identifier
 - BUGFIX(GkClient.h) fix sending CAT or MD5 tokens from child gatekeeper to parent
 - BUGFIX(ProxyChannel.cxx) fix closing H.460.17 socket
 - BUGFIX(ProxyChannel.cxx) don't let the T.120 proxy connect to the gatekeeper's own T.120 listeners

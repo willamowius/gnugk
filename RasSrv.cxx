@@ -2408,6 +2408,13 @@ bool RegistrationRequestPDU::Process()
 			EndpointTbl->FindByEndpointId(request.m_endpointIdentifier) :
 			(request.m_callSignalAddress.GetSize() >= 1) ?
 			EndpointTbl->FindBySignalAdr(request.m_callSignalAddress[0], rx_addr) : endptr(NULL);
+		if (ep && !request.HasOptionalField(H225_RegistrationRequest::e_endpointIdentifier)
+			&& (ep->IsNATed() || ep->IsTraversalClient() || ep->UsesH46017())) {
+			// found by its signal address and the NAT IP, which every host behind the same NAT shares:
+			// without the endpoint identifier we can't tell if the sender is the endpoint, ask for a full registration
+			PTRACE(3, "RAS\tLightweight registration without endpoint identifier rejected for NATed endpoint " << ep->GetEndpointIdentifier().GetValue());
+			ep = endptr(NULL);
+		}
 		bool bReject = !ep;
 		if (Toolkit::Instance()->IsMaintenanceMode()) {
             callptr call = CallTbl->FindCallRec(ep);
@@ -3338,6 +3345,12 @@ template<> bool RasPDU<H225_UnregistrationRequest>::Process()
 	endptr ep = request.HasOptionalField(H225_UnregistrationRequest::e_endpointIdentifier) ?
 		EndpointTbl->FindByEndpointId(request.m_endpointIdentifier) :
 		request.m_callSignalAddress.GetSize() ? EndpointTbl->FindBySignalAdr(request.m_callSignalAddress[0], m_msg->m_peerAddr) : endptr(NULL);
+	if (ep && !request.HasOptionalField(H225_UnregistrationRequest::e_endpointIdentifier)
+		&& (ep->IsNATed() || ep->IsTraversalClient() || ep->UsesH46017())) {
+		// found by its signal address and the NAT IP, which every host behind the same NAT shares
+		PTRACE(3, "RAS\tURQ without endpoint identifier ignored for NATed endpoint " << ep->GetEndpointIdentifier().GetValue());
+		ep = endptr(NULL);
+	}
 
 	// check the tokens with the authenticators that are configured for URQs, otherwise anybody who knows (or guesses)
 	// an endpoint identifier could unregister the endpoint and disconnect its calls
