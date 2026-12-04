@@ -1308,13 +1308,12 @@ bool RadiusPDU::EncryptPasswords(
 	// one (encrypted) at the end
 	// this is done by overwriting the old User-Password with attributes
 	// present after it (memory block holding remaining attributes is moved)
-	SetLength(len + encPwdAttr->GetLength() - pwdAttr->GetLength());
-	memmove(pwdAttr,
-		reinterpret_cast<unsigned char*>(pwdAttr) + pwdAttr->GetLength(),
-		reinterpret_cast<unsigned long>(encPwdAttr)
-			- reinterpret_cast<unsigned long>(pwdAttr) + encPwdAttr->GetLength()
-			- pwdAttr->GetLength()
-		);
+	const PINDEX pwdOffset = reinterpret_cast<const unsigned char*>(pwdAttr) - m_data;
+	const PINDEX pwdAttrLength = pwdAttr->GetLength();
+	const PINDEX newLength = len + encPwdAttr->GetLength() - pwdAttrLength;
+	SetLength(newLength);
+	// move the raw bytes (the attributes behind the old User-Password and the new one) in m_data
+	memmove(m_data + pwdOffset, m_data + pwdOffset + pwdAttrLength, newLength - pwdOffset);
 	// !!! At this point pwdAttr and encPwdAttr are no longer valid!
 
 	return true;
