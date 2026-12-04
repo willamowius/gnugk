@@ -105,6 +105,30 @@ CHILD_CONFIG = {
 }
 
 
+@pytest.mark.parametrize("tokens", ["CAT", "MD5", pytest.param("H.235.1", marks=pytest.mark.xfail(
+    reason="the parent rejects the child's H.235.1 RRQ: 'H2351_Authenticator hash does not match' (also before the "
+           "CAT token changes, the reporter of ANT-2026-O2FM2OWB saw it on the unpatched build, too)"))])
+def test_child_gatekeeper_password(start_gk, workdir, tokens):
+    """The parent checks the child's RRQ and ARQs with SimplePasswordAuth, the child signs them with
+    [Endpoint] Password= and the tokens of one authenticator ([Endpoint] Authenticators=): it registers and a
+    call from the child to the parent is admitted, also several in a row (the child must not send the same
+    CAT token twice in one second)"""
+    parent = start_gk({"Gatekeeper::Main": {"Name": "ParentGK"},
+                       "Gatekeeper::Auth": {"SimplePasswordAuth": "required;RRQ,ARQ"},
+                       "SimplePasswordAuth": {"KeyFilled": gnugk.MD5_KEY}},
+                      users={"childgk": "childpass", "alice": "secret"})
+    # the child only learns the token algorithm from the parent's GCF, without discovery it sends no tokens
+    child = start_gk(CHILD_CONFIG, {"Endpoint": {"Password": "childpass", "Authenticators": tokens, "Discovery": "1"}},
+                     host="gk2", name="child")
+    assert parent.wait_registered("childgk"), "the child didn't register with the parent using %s tokens" % tokens
+    for _ in range(3):
+        alice = Endpoint(workdir, "pub1", "alice,1001", gk="gk", password="secret")
+        bob = Endpoint(workdir, "pub2", "bob,2001", gk="gk2")
+        caller, callee = run_call(parent, bob, "1001", callee=alice, duration=1)
+        assert caller["connected"], caller["endReason"]
+    assert not parent.ras_events("ARJ"), parent.ras_events("ARJ")
+
+
 @pytest.mark.parametrize("direction", ["parent-to-child", "child-to-parent"])
 def test_child_gatekeeper(start_gk, workdir, direction):
     """GK2 registers with GK1 as a gateway for prefix 2 ([Endpoint] section): calls to 2xxx from the parent
