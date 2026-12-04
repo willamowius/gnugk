@@ -21,6 +21,12 @@ def check_media(caller, callee, share=0.8):
             "%s received %d of %d RTP packets" % (side["alias"], side["rtpReceived"], other["rtpSent"])
 
 
+def check_h46017_replies(gk):
+    """GnuGk sent every RAS reply to its H.460.17 endpoints (eg. the UCF before it closes their connection)"""
+    lost = gk.trace_count("Can't send H.460.17 reply")
+    assert lost == 0, "GnuGk couldn't send %d RAS replies to H.460.17 endpoints (see gnugk.trace)" % lost
+
+
 # ---- NAT without H.460.18
 
 class PortChangingNat:
@@ -102,6 +108,7 @@ def test_h46017(start_gk, workdir, capture, direction):
     cdrs = gk.cdrs()
     assert len(cdrs) == 1 and cdrs[0]["cause"] == "16", cdrs
     assert gk.wait_no_calls()
+    check_h46017_replies(gk)
 
 
 @pytest.mark.parametrize("direction", ["h46017-calls", "h46018-calls"])
@@ -130,6 +137,7 @@ def test_h46017_h46018(start_gk, workdir, direction):
     cdrs = gk.cdrs()
     assert len(cdrs) == 1 and cdrs[0]["cause"] == "16", cdrs
     assert gk.wait_no_calls()
+    check_h46017_replies(gk)
 
 
 # ---- H.460.26
@@ -196,6 +204,7 @@ def test_h46026(start_gk, workdir, capture, call):
     cdrs = gk.cdrs()
     assert len(cdrs) == 1 and cdrs[0]["cause"] == "16", cdrs
     assert gk.wait_no_calls()
+    check_h46017_replies(gk)
 
 
 # ---- fake RTP from a third host

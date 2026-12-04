@@ -3393,8 +3393,6 @@ template<> bool RasPDU<H225_UnregistrationRequest>::Process()
 
 		// Disconnect all calls of the endpoint
 		SoftPBX::DisconnectEndpoint(ep);
-		// Remove from the table
-		EndpointTbl->RemoveByEndptr(ep);
 
 		// Return UCF
 		BuildConfirm();
@@ -3405,6 +3403,18 @@ template<> bool RasPDU<H225_UnregistrationRequest>::Process()
 		log = "UCF|" + m_msg->m_peerAddr.AsString()
 				+ "|" + endpointId
 				+ ";";
+
+#ifdef HAS_H46017
+		// removing an H.460.17 endpoint closes its TCP connection, which is also the way the UCF has to go:
+		// send it before the endpoint is removed
+		if (bSendReply && m_msg->m_h46017Socket && ep->UsesH46017()) {
+			Reply(m_authenticators.operator->());
+			bSendReply = false;
+		}
+#endif
+
+		// Remove from the table
+		EndpointTbl->RemoveByEndptr(ep);
 	} else {
 		// Return URJ
 		H225_UnregistrationReject & urj = BuildReject(H225_UnregRejectReason::e_notCurrentlyRegistered);
