@@ -1299,7 +1299,7 @@ Toolkit::Toolkit() : Singleton<Toolkit>("Toolkit"),
 	m_timestampFormatStr("Cisco"),
 	m_encKeyPaddingByte(-1), m_encryptAllPasswords(false),
 	m_cliRewrite(NULL), m_causeCodeTranslationActive(false),
-	m_H46026Enabled(false), m_licenseValid(false),
+	m_H46026Enabled(false), m_licenseValid(false), m_licenseExpiry(0),
 	m_snmpEnabled(false), m_ipv6Enabled(false)
 {
 	srand((unsigned int)time(NULL));
@@ -2660,6 +2660,8 @@ void Toolkit::CheckLicense()
     stringByEventType[LICENSE_FILE_FOUND              ] = "license file found";
     stringByEventType[LICENSE_VERIFIED                ] = "license verified";
 
+	m_licenseExpiry = 0;
+
 	LicenseInfo licenseInfo;
 	PString licenseFile = GkConfig()->GetString("LicenseFile", "gnugk.lic");
     LicenseLocation licenseLocation;
@@ -2689,6 +2691,13 @@ void Toolkit::CheckLicense()
 		m_licenseValid = true;
 		m_licenseError = "OK";
 		if (licenseInfo.has_expiry) {
+			m_licenseExpiry = ParseLicenseDate(licenseInfo.expiry_date);
+			if (m_licenseExpiry == 0) {
+				m_licenseValid = false;
+				m_licenseError = "can't parse expiry date";
+				m_licenseType = "Invalid license";
+				return;
+			}
 			m_licenseType = "Time limited license, valid until " + PString(licenseInfo.expiry_date);
 		} else {
 			m_licenseType = "Unlimited license";
@@ -2702,8 +2711,45 @@ void Toolkit::CheckLicense()
 #endif
 }
 
+#ifdef HAS_OLM
+// parse a license date the same way OLM does (YYYYMMDD, YYYY-MM-DD or YYYY/MM/DD, local midnight)
+// returns 0 on error
+time_t Toolkit::ParseLicenseDate(const char * date)
+{
+	if (date == NULL)
+		return 0;
+	int year = 0, month = 0, day = 0;
+	size_t len = strnlen(date, 11);
+	if (len == 8) {
+		if (sscanf(date, "%4d%2d%2d", &year, &month, &day) != 3)
+			return 0;
+	} else if (len == 10) {
+		if ((sscanf(date, "%4d-%2d-%2d", &year, &month, &day) != 3)
+			&& (sscanf(date, "%4d/%2d/%2d", &year, &month, &day) != 3))
+			return 0;
+	} else {
+		return 0;
+	}
+	if (year < 1970 || month < 1 || month > 12 || day < 1 || day > 31)
+		return 0;
+	struct tm tm;
+	memset(&tm, 0, sizeof(tm));
+	tm.tm_isdst = -1;
+	tm.tm_year = year - 1900;
+	tm.tm_mon = month - 1;
+	tm.tm_mday = day;
+	time_t t = mktime(&tm);
+	return (t == (time_t)-1) ? 0 : t;
+}
+#endif
+
 bool Toolkit::IsLicenseValid(PString & message) const
 {
+	if (m_licenseValid && m_licenseExpiry != 0 && time(NULL) > m_licenseExpiry) {
+		// time limited license expired while running
+		message = "license expired";
+		return false;
+	}
 	message = m_licenseError;
 	return m_licenseValid;
 }

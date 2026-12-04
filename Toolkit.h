@@ -423,6 +423,9 @@ class Toolkit : public Singleton<Toolkit>
 	bool IsLicenseValid(PString & message) const;
 	PString GetServerID() const;
 	PString GetLicenseType() const;
+#ifdef HAS_OLM
+	static time_t ParseLicenseDate(const char * date);
+#endif
 
 #ifdef HAS_LANGUAGE
 	class AssignedLanguage {
@@ -843,6 +846,7 @@ private:
 	bool m_licenseValid;
 	PString m_licenseError;
 	PString m_licenseType;
+	time_t m_licenseExpiry;	// 0 = no expiry
 	bool m_snmpEnabled;
 	bool m_ipv6Enabled;
 };
