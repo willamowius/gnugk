@@ -4696,16 +4696,19 @@ void CallSignalSocket::OnSetup(SignalingMsg * msg)
 	endptr ep;
 #endif
 
-	if (!Toolkit::Instance()->IsLicenseValid(err_msg)) {
-		PTRACE(2, "Error: No license: " << err_msg);
-		SNMP_TRAP(9, SNMPError, General, "No license: " + err_msg);
-		return;
-	}
-
 	SetupMsg* setup = dynamic_cast<SetupMsg*>(msg);
 	if (setup == NULL) {
 		PTRACE(2, Type() << "\tError: Setup message from " << GetName() << " without associated UUIE");
 		SNMP_TRAP(9, SNMPError, Network, "Setup from " + GetName() + " has no UUIE");
+		m_result = Error;
+		return;
+	}
+
+	if (!Toolkit::Instance()->IsLicenseValid(err_msg)) {
+		PTRACE(2, "Error: No license: " << err_msg);
+		SNMP_TRAP(9, SNMPError, General, "No license: " + err_msg);
+		m_crv = (WORD)(setup->GetCallReference() | 0x8000u);
+		SendReleaseComplete(H225_ReleaseCompleteReason::e_undefinedReason);
 		m_result = Error;
 		return;
 	}

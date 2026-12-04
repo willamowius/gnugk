@@ -2657,7 +2657,7 @@ void Toolkit::CheckLicense()
     stringByEventType[PRODUCT_EXPIRED                 ] = "license expired";
     stringByEventType[LICENSE_CORRUPTED               ] = "license signature doesn't match";
     stringByEventType[IDENTIFIERS_MISMATCH            ] = "calculated identifier and the one provided in license didn't match";
-    stringByEventType[LICENSE_FILE_FOUND              ] = "license file not found";
+    stringByEventType[LICENSE_FILE_FOUND              ] = "license file found";
     stringByEventType[LICENSE_VERIFIED                ] = "license verified";
 
 	LicenseInfo licenseInfo;
@@ -2712,7 +2712,13 @@ PString Toolkit::GetServerID() const
 {
 #ifdef HAS_OLM
 	PcSignature signature;
+	memset(signature, 0, sizeof(signature));
 	FUNCTION_RETURN generate_ok = generate_user_pc_signature(signature, DEFAULT);
+	if (generate_ok != FUNC_RET_OK) {
+		PTRACE(1, "License\tError: Can't generate server ID (error " << generate_ok << ")");
+		return "";
+	}
+	signature[sizeof(signature) - 1] = '\0';
 	return signature;
 #else
 	return "";

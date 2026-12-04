@@ -2476,7 +2476,7 @@ void StatusClient::ExecCommand(
 		if (Toolkit::Instance()->IsLicenseValid(license)) {
 			license = "OK: " + Toolkit::Instance()->GetLicenseType();
 		} else {
-			license = "Invalid license: " + license + "\r\n";
+			license = "Invalid license: " + license;
 		}
 		WriteString(license + "\r\n");
 		WriteString(";\r\n");

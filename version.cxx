@@ -120,7 +120,7 @@ const PString Toolkit::GKVersion()
 #else
 				(int)0,
 #endif
-#if HAS_OLM
+#ifdef HAS_OLM
 				(int)1,
 #else
 				(int)0,
