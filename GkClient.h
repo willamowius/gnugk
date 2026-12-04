@@ -155,10 +155,12 @@ public:
 		PWaitAndSignal lock(m_authMutex);
 		for (PINDEX i = 0; i < m_h235Authenticators->GetSize();  i++) {
 			H235Authenticator & authenticator = (*m_h235Authenticators)[i];
-			if (IsOIDForAlgo(m_authAlgo.AsString(), authenticator.GetName())
-				&& authenticator.IsSecuredPDU(rasmsg.GetTag(), FALSE)) {
-				authenticator.SetLocalId(id);
-				authenticator.SetPassword(m_password);
+			if (!IsOIDForAlgo(m_authAlgo.AsString(), authenticator.GetName()))
+				continue;
+			// set the ID and password first: IsSecuredPDU() of CAT and MD5 is false without a local ID
+			authenticator.SetLocalId(id);
+			authenticator.SetPassword(m_password);
+			if (authenticator.IsSecuredPDU(rasmsg.GetTag(), FALSE)) {
 				if (authenticator.PrepareTokens(rasmsg.m_tokens, rasmsg.m_cryptoTokens)) {
 					PTRACE(4, "GKClient\tPrepared PDU with authenticator " << authenticator.GetName());
 				}
