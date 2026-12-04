@@ -838,7 +838,8 @@ bool RadiusPDU::AppendAttr(
 	if (!attr.IsValid() || (len + attrLen) > MaxPduLength)
 		return false;
 
-	*reinterpret_cast<RadiusAttr*>(m_data + len) = attr;
+	// copy only the attribute's own bytes, they fit (checked above)
+	memcpy(m_data + len, attr.m_data, attrLen);
 
 	SetLength(len + attrLen);
 	return true;
@@ -1419,13 +1420,15 @@ PINDEX RadiusSocket::AllocReadSyncPoint()
 
 	for (PINDEX k = 0; k < 8; k++)
 		if (m_syncPointMap[k] != 0xffffffff) {
-			for (PINDEX i = 0, j = 1; i < 32; i++, j <<= 1, idx++)
-				if ((m_syncPointMap[k] & ((DWORD)j)) == 0) {
-					m_syncPointMap[k] |= (DWORD)j;
+			for (PINDEX i = 0; i < 32; i++, idx++) {
+				const DWORD bit = ((DWORD)1) << i;	// unsigned: bit 31 doesn't fit into a PINDEX (int)
+				if ((m_syncPointMap[k] & bit) == 0) {
+					m_syncPointMap[k] |= bit;
 					if (m_readSyncPoints[idx] == NULL)
 						m_readSyncPoints[idx] = new PSyncPoint();
 					return idx;
 				}
+			}
 		} else
 			idx += 32;
 
