@@ -17,8 +17,6 @@
 #include "stl_supp.h"
 #include "gktimer.h"
 
-using std::find;
-
 /// A timer that calls a simple void function on its expiration
 class GkVoidFuncTimer : public GkTimer
 {
@@ -82,7 +80,7 @@ GkTimerManager::GkTimerHandle GkTimerManager::RegisterTimer(
 {
 	GkTimer* const t = new GkVoidFuncTimer(tm, timerFunc);
 	PWaitAndSignal lock(m_timersMutex);
-	m_timers.push_back(t);
+	m_timers.insert(t);
 	return t;
 }
 
@@ -94,7 +92,7 @@ GkTimerManager::GkTimerHandle GkTimerManager::RegisterTimer(
 {
 	GkTimer * const t = new GkVoidFuncTimer(tm, interval, timerFunc);
 	PWaitAndSignal lock(m_timersMutex);
-	m_timers.push_back(t);
+	m_timers.insert(t);
 	return t;
 }
 
@@ -105,7 +103,7 @@ GkTimerManager::GkTimerHandle GkTimerManager::RegisterTimer(
 {
 	GkTimer * const t = new GkOneArgFuncTimer(tm, timerFunc);
 	PWaitAndSignal lock(m_timersMutex);
-	m_timers.push_back(t);
+	m_timers.insert(t);
 	return t;
 }
 
@@ -117,16 +115,15 @@ GkTimerManager::GkTimerHandle GkTimerManager::RegisterTimer(
 {
 	GkTimer * const t = new GkOneArgFuncTimer(tm, interval, timerFunc);
 	PWaitAndSignal lock(m_timersMutex);
-	m_timers.push_back(t);
+	m_timers.insert(t);
 	return t;
 }
 
 bool GkTimerManager::UnregisterTimer(GkTimerManager::GkTimerHandle timer)
 {
 	PWaitAndSignal lock(m_timersMutex);
-	std::list<GkTimerHandle>::iterator i = find(m_timers.begin(), m_timers.end(), timer);
-	if (i != m_timers.end()) {
-		m_timers.erase(i);
+	// lookup by handle, a call can own thousands of keep-alive timers
+	if (m_timers.erase(timer) > 0) {
 		delete timer;
 		return true;
 	} else
@@ -136,7 +133,7 @@ bool GkTimerManager::UnregisterTimer(GkTimerManager::GkTimerHandle timer)
 void GkTimerManager::CheckTimers()
 {
 	PWaitAndSignal lock(m_timersMutex);
-	std::list<GkTimerHandle>::iterator i = m_timers.begin();
+	std::set<GkTimerHandle>::iterator i = m_timers.begin();
 	while (i != m_timers.end()) {
 		GkTimer * timer = *i++;
 		if (timer->IsExpired()) {

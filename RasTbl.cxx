@@ -5572,7 +5572,9 @@ void CallRec::StartRTPKeepAlive(unsigned flcn, int RTPOSSocket)
 	// only start if it isn't running already
 	if ((iter != m_RTPkeepalives.end()) && (iter->second.timer == GkTimerManager::INVALID_HANDLE)) {
 		if (RTPOSSocket == INVALID_OSSOCKET) {
-			PTRACE(1, "H46019\tError: invalid keep alive socket");
+			// nothing to send the keep-alive with (eg. no RTP port for this channel), don't waste a timer on it
+			PTRACE(1, "H46019\tError: invalid keep alive socket for channel " << flcn);
+			return;
 		}
 		iter->second.ossocket = RTPOSSocket;
 		PTime now;
@@ -5606,6 +5608,10 @@ void CallRec::StartRTCPKeepAlive(unsigned flcn, int RTCPOSSocket)
 	std::map<unsigned, H46019KeepAlive>::iterator iter = m_RTCPkeepalives.find(flcn);
 	// only start if it isn't running already
 	if ((iter != m_RTCPkeepalives.end()) && (iter->second.timer == GkTimerManager::INVALID_HANDLE)) {
+		if (RTCPOSSocket == INVALID_OSSOCKET) {
+			PTRACE(1, "H46019\tError: invalid RTCP keep alive socket for channel " << flcn);
+			return;
+		}
 		iter->second.ossocket = RTCPOSSocket;
 		PTime now;
 		iter->second.timer = Toolkit::Instance()->GetTimerManager()->RegisterTimer(

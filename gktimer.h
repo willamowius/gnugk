@@ -16,7 +16,7 @@
 #ifndef GKTIMER_H
 #define GKTIMER_H "@(#) $Id$"
 
-#include <list>
+#include <set>
 
 /** A base class for timer objects. Currently two types of timer objects
     are implemented: a timer calling a regular function and a timer calling
@@ -250,7 +250,7 @@ public:
 	{ // it has to be here to compile with VC6
 		GkTimer* const t = new GkVoidMemberFuncTimer<T>(tm, obj, timerFunc);
 		PWaitAndSignal lock(m_timersMutex);
-		m_timers.push_back(t);
+		m_timers.insert(t);
 		return t;
 	}
 
@@ -270,7 +270,7 @@ public:
 	{ // it has to be here to compile with VC6
 		GkTimer* const t = new GkVoidMemberFuncTimer<T>(tm, interval, obj, timerFunc);
 		PWaitAndSignal lock(m_timersMutex);
-		m_timers.push_back(t);
+		m_timers.insert(t);
 		return t;
 	}
 
@@ -290,7 +290,7 @@ public:
 	{ // it has to be here to compile with VC6
 		GkTimer* const t = new GkOneArgMemberFuncTimer<T>(tm, obj, timerFunc);
 		PWaitAndSignal lock(m_timersMutex);
-		m_timers.push_back(t);
+		m_timers.insert(t);
 		return t;
 	}
 
@@ -311,7 +311,7 @@ public:
 	{ // it has to be here to compile with VC6
 		GkTimer* const t = new GkOneArgMemberFuncTimer<T>(tm, interval, obj, timerFunc);
 		PWaitAndSignal lock(m_timersMutex);
-		m_timers.push_back(t);
+		m_timers.insert(t);
 		return t;
 	}
 
@@ -319,7 +319,7 @@ public:
 	    it is not valid to reference the timer handle.
 		
 	    @return
-	    True if the timer has been found on the list, false otherwise.
+	    True if the timer has been found, false otherwise.
 	*/		
 	bool UnregisterTimer(
 		GkTimerHandle timer /// timer handle
@@ -339,7 +339,7 @@ private:
 	
 private:
 	PMutex m_timersMutex; /// mutual access to the timers
-	std::list<GkTimerHandle> m_timers; /// a list of registered timers
+	std::set<GkTimerHandle> m_timers; /// registered timers, looked up by handle
 };
 
 #endif /* GKTIMER_H */
