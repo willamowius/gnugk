@@ -563,9 +563,7 @@ PBoolean SSHStatusClient::Accept(PSocket & socket)
 	UnmapIPv4Address(laddr);
 	SetName(AsString(raddr, rport) + "=>" + AsString(laddr, lport));
 
-	// channel closed by the client or connection lost: libssh is done with its socket, release ours
-	Close();
-	return false;
+	return true;
 }
 
 bool SSHStatusClient::Authenticate()
@@ -833,6 +831,12 @@ bool SSHStatusClient::ReadCommand(PString& cmd, bool echo, int readTimeout)
 			}
     } while (i > 0);
 
+	if (i == SSH_ERROR || ssh_channel_is_eof(m_chan) || ssh_channel_is_closed(m_chan)) {
+		// channel closed by the client or connection lost: libssh is done with its socket, release ours
+		PTRACE(3, "STATUS\tSSH channel closed by " << GetName());
+		Close();
+		return false;
+	}
 	return false;	// no complete command, yet
 }
 
