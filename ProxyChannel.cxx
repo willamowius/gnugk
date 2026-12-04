@@ -15091,7 +15091,7 @@ ProxySocket::Result UDPProxySocket::ReceiveData()
 	bool isRTP = m_isRTPType && (version == 2);
 #ifdef HAS_H235_MEDIA
 	unsigned char ivSequence[6];
-	bool rtpPadding = false;
+	bool rtpPadding = false;	// used in combination with H.460.18, ignore compiler warning if H.460.18 is not used
 	if (buflen >= 1)
 		rtpPadding = (wbuffer[0] & 0x20);
 	if (buflen >= 8)
@@ -15099,7 +15099,7 @@ ProxySocket::Result UDPProxySocket::ReceiveData()
 #endif
 
 #if defined(HAS_H46018) || defined(HAS_H235_MEDIA)
-	BYTE payloadType = UNDEFINED_PAYLOAD_TYPE;
+	BYTE payloadType = UNDEFINED_PAYLOAD_TYPE;	// used in combination with H.460.18, ignore compiler warning if H.460.18 is not used
 	if ((buflen >= 2) && isRTP)
 		payloadType = wbuffer[1] & 0x7f;
 #endif
