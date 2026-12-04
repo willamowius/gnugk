@@ -424,7 +424,7 @@ class Toolkit : public Singleton<Toolkit>
 	PString GetServerID() const;
 	PString GetLicenseType() const;
 #ifdef HAS_OLM
-	static time_t ParseLicenseDate(const char * date);
+	static time_t ParseLicenseDate(const char * date, bool endOfDay);
 #endif
 
 #ifdef HAS_LANGUAGE
@@ -846,7 +846,7 @@ private:
 	bool m_licenseValid;
 	PString m_licenseError;
 	PString m_licenseType;
-	time_t m_licenseExpiry;	// 0 = no expiry
+	time_t m_licenseExpiry;	// end of expiry day, 0 = no expiry
 	bool m_snmpEnabled;
 	bool m_ipv6Enabled;
 };

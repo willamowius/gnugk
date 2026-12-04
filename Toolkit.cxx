@@ -2643,6 +2643,10 @@ bool Toolkit::MatchHostCert(SSL * ssl, PIPSocket::Address addr)
 
 #endif
 
+#ifdef HAS_OLM
+static bool IsLastLicenseDay(const LicenseInfo & licenseInfo, const PString & licenseFile);
+#endif
+
 void Toolkit::CheckLicense()
 {
 #ifdef HAS_OLM
@@ -2663,12 +2667,19 @@ void Toolkit::CheckLicense()
 	m_licenseExpiry = 0;
 
 	LicenseInfo licenseInfo;
+	memset(&licenseInfo, 0, sizeof(licenseInfo));
 	PString licenseFile = GkConfig()->GetString("LicenseFile", "gnugk.lic");
     LicenseLocation licenseLocation;
     licenseLocation.openFileNearModule = false;
     licenseLocation.licenseFileLocation = licenseFile;
     licenseLocation.environmentVariableName = "";
     EVENT_TYPE result = acquire_license("gnugk", licenseLocation, &licenseInfo);
+
+	// OLM considers a license expired from the start of the expiry day, we accept it until the end of that day
+	if (result == PRODUCT_EXPIRED && IsLastLicenseDay(licenseInfo, licenseFile)) {
+		PTRACE(2, "License\tLast day of license, valid until end of " << licenseInfo.expiry_date);
+		result = LICENSE_OK;
+	}
 
 	if (result == LICENSE_OK) {
 		PConfig licenseIni(PFilePath(licenseFile), "gnugk");
@@ -2691,14 +2702,14 @@ void Toolkit::CheckLicense()
 		m_licenseValid = true;
 		m_licenseError = "OK";
 		if (licenseInfo.has_expiry) {
-			m_licenseExpiry = ParseLicenseDate(licenseInfo.expiry_date);
+			m_licenseExpiry = ParseLicenseDate(licenseInfo.expiry_date, true);
 			if (m_licenseExpiry == 0) {
 				m_licenseValid = false;
 				m_licenseError = "can't parse expiry date";
 				m_licenseType = "Invalid license";
 				return;
 			}
-			m_licenseType = "Time limited license, valid until " + PString(licenseInfo.expiry_date);
+			m_licenseType = "Time limited license, valid until end of " + PString(licenseInfo.expiry_date);
 		} else {
 			m_licenseType = "Unlimited license";
 		}
@@ -2712,9 +2723,10 @@ void Toolkit::CheckLicense()
 }
 
 #ifdef HAS_OLM
-// parse a license date the same way OLM does (YYYYMMDD, YYYY-MM-DD or YYYY/MM/DD, local midnight)
+// parse a license date the same way OLM does (YYYYMMDD, YYYY-MM-DD or YYYY/MM/DD)
+// returns local midnight at the start of the day or, with endOfDay, at the end of the day
 // returns 0 on error
-time_t Toolkit::ParseLicenseDate(const char * date)
+time_t Toolkit::ParseLicenseDate(const char * date, bool endOfDay)
 {
 	if (date == NULL)
 		return 0;
@@ -2737,15 +2749,48 @@ time_t Toolkit::ParseLicenseDate(const char * date)
 	tm.tm_isdst = -1;
 	tm.tm_year = year - 1900;
 	tm.tm_mon = month - 1;
-	tm.tm_mday = day;
+	tm.tm_mday = endOfDay ? day + 1 : day;	// mktime() normalizes day overflow, DST safe
 	time_t t = mktime(&tm);
 	return (t == (time_t)-1) ? 0 : t;
+}
+
+// check if OLM reported PRODUCT_EXPIRED only because today is the last day of the license
+static bool IsLastLicenseDay(const LicenseInfo & licenseInfo, const PString & licenseFile)
+{
+	if (!licenseInfo.has_expiry)
+		return false;
+	// the signature must be verified and expiry must be the only error
+	// (OLM reports the first 5 events, that is enough for a single license)
+	bool verified = false;
+	for (unsigned i = 0; i < sizeof(licenseInfo.status) / sizeof(licenseInfo.status[0]); ++i) {
+		const AuditEvent & event = licenseInfo.status[i];
+		if (event.event_type == LICENSE_VERIFIED)
+			verified = true;
+		if (event.severity == SVRT_ERROR && event.event_type != PRODUCT_EXPIRED)
+			return false;
+	}
+	if (!verified)
+		return false;
+	time_t now = time(NULL);
+	time_t expiry = Toolkit::ParseLicenseDate(licenseInfo.expiry_date, true);
+	if (expiry == 0 || now >= expiry)
+		return false;
+	// OLM also uses PRODUCT_EXPIRED for licenses that aren't valid yet, so check from_date ourselves
+	// (dates are covered by the license signature)
+	PConfig licenseIni(PFilePath(licenseFile), "gnugk");
+	PString fromDate = licenseIni.GetString("from_date", "").Trim();
+	if (!fromDate.IsEmpty() && fromDate != "0000-00-00") {
+		time_t validFrom = Toolkit::ParseLicenseDate(fromDate, false);
+		if (validFrom == 0 || validFrom > now)
+			return false;
+	}
+	return true;
 }
 #endif
 
 bool Toolkit::IsLicenseValid(PString & message) const
 {
-	if (m_licenseValid && m_licenseExpiry != 0 && time(NULL) > m_licenseExpiry) {
+	if (m_licenseValid && m_licenseExpiry != 0 && time(NULL) >= m_licenseExpiry) {
 		// time limited license expired while running
 		message = "license expired";
 		return false;
