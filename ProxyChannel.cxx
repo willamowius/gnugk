@@ -1306,6 +1306,8 @@ private:
 
 	// find a live channel by ID, must be called with m_channelsMutex held
 	static T120LogicalChannel * FindChannel(unsigned lcID);
+	// check if addr:port is one of our own T.120 listeners, must be called with m_channelsMutex held
+	static bool IsOwnListener(const PIPSocket::Address & addr, WORD port, const PIPSocket::Address & masqAddr);
 
 private:
 	class T120Listener : public TCPListenSocket {
@@ -1330,6 +1332,7 @@ private:
 	ProxyHandler * handler;
 	PIPSocket::Address peerAddr;
 	WORD peerPort;
+	PIPSocket::Address masqAddr;	// the address we told the peer to connect to
 	std::list<T120ProxySocket *> sockets;
 
 	// The listener and its acceptors run in other threads and may outlive the channel
@@ -16942,6 +16945,21 @@ T120LogicalChannel * T120LogicalChannel::FindChannel(unsigned lcID)
 	return (iter != m_channels.end()) ? iter->second : NULL;
 }
 
+bool T120LogicalChannel::IsOwnListener(const PIPSocket::Address & addr, WORD port, const PIPSocket::Address & masqAddr)
+{
+	PIPSocket::Address unmappedAddr = addr;
+	UnmapIPv4Address(unmappedAddr);
+	// the listeners accept on all interfaces
+	if (!(unmappedAddr.IsAny() || unmappedAddr.IsLoopback() || unmappedAddr == masqAddr
+			|| Toolkit::Instance()->IsGKHome(unmappedAddr)))
+		return false;
+	for (std::map<unsigned, T120LogicalChannel *>::const_iterator iter = m_channels.begin(); iter != m_channels.end(); ++iter) {
+		if (iter->second->port == port)
+			return true;
+	}
+	return false;
+}
+
 void T120LogicalChannel::Create(unsigned lcID, T120ProxySocket *socket)
 {
 	// we run in the acceptor thread and the signaling thread may delete the channel at any time,
@@ -16957,7 +16975,15 @@ void T120LogicalChannel::Create(unsigned lcID, T120ProxySocket *socket)
 	}
 	const PIPSocket::Address peerAddr = lc->peerAddr;
 	const WORD peerPort = lc->peerPort;
+	// never connect to one of our own T.120 listeners, that would connect again and again
+	const bool ownListener = IsOwnListener(peerAddr, peerPort, lc->masqAddr);
 	m_channelsMutex.Signal();
+	if (ownListener) {
+		PTRACE(1, "T120\tRefusing T.120 connection to the gatekeeper's own T.120 listener: " << AsString(peerAddr, peerPort));
+		delete socket;
+		socket = NULL;
+		return;
+	}
 
 	// never connect to our own status port
 	if (Toolkit::Instance()->IsGKStatusPort(peerAddr, peerPort)) {
@@ -17014,7 +17040,8 @@ bool T120LogicalChannel::OnSeparateStack(H245_NetworkAccessParameters & sepStack
 		H245_UnicastAddress *addr = GetH245UnicastAddress(sepStack.m_networkAddress);
 		if (addr) {
 			*addr >> peerAddr >> peerPort;
-			*addr << _handler->GetMasqAddr() << port;
+			masqAddr = _handler->GetMasqAddr();
+			*addr << masqAddr << port;
 			changed = true;
 		}
 	}
