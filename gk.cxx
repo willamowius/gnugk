@@ -1422,6 +1422,7 @@ void InitializeRTPSending()
 #else	// _WIN32
 
 #include <pwd.h>
+#include <grp.h>
 
 bool Gatekeeper::SetUserAndGroup(const PString & username)
 {
@@ -1441,7 +1442,10 @@ bool Gatekeeper::SetUserAndGroup(const PString & username)
 	struct passwd *userptr = ::getpwnam(username);
 #endif
 
+	// replace the supplementary groups we inherited (eg. from root) with those of the new user,
+	// this must happen before setuid(); when we already are that user, there is nothing to switch
 	return userptr && userptr->pw_name
+		&& (::geteuid() == userptr->pw_uid || ::initgroups(userptr->pw_name, userptr->pw_gid) == 0)
 		&& (::setgid(userptr->pw_gid) == 0) && (::setuid(userptr->pw_uid) == 0);
 }
 
