@@ -26,6 +26,7 @@ protected:
 };
 
 
+#ifdef HAS_H46018
 TEST_F(ProxyChannelTest, H46019Session) {
 	H46019Session s1(0, INVALID_RTP_SESSION, NULL);
 	H46019Session s2(0, INVALID_RTP_SESSION, NULL);
@@ -37,5 +38,6 @@ TEST_F(ProxyChannelTest, H46019Session) {
 	s1.Merge(s2);
 	EXPECT_TRUE(s1.m_multiplexID_fromA == 1 && s1.m_multiplexID_fromB == 2);
 }
+#endif
 
 }  // namespace
