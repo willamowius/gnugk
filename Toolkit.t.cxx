@@ -3,7 +3,7 @@
  *
  * unit tests for Toolkit.cxx
  *
- * Copyright (c) 2013, Jan Willamowius
+ * Copyright (c) 2013-2026, Jan Willamowius
  *
  * This work is published under the GNU Public License version 2 (GPLv2)
  * see file COPYING for details.
@@ -37,8 +37,10 @@ TEST_F(ToolkitTest, NetworkAddress) {
     NetworkAddress na3("9.9.10.0/24");
     EXPECT_FALSE(na2 == na3);
 
+#ifdef hasIPV6
     NetworkAddress na6("2001:db8:85a3:8d3:1319:8a2e:370:7344/128");
     EXPECT_STREQ("2001:db8:85a3:8d3:1319:8a2e:370:7344/128", na6.AsString());
+#endif
 }
 
 TEST_F(ToolkitTest, IPv4PrefixBoundaries) {
@@ -105,6 +107,7 @@ TEST_F(ToolkitTest, NetworkContainmentAndOrdering) {
     EXPECT_EQ(0, broad.Compare(NetworkAddress("10.0.0.0/8")));
 }
 
+#ifdef hasIPV6
 TEST_F(ToolkitTest, IPv6PrefixNormalizationAndContainment) {
     NetworkAddress network("2001:db8:abcd:1234::1234/64");
     EXPECT_STREQ("2001:db8:abcd:1234::/64", network.AsString());
@@ -133,6 +136,7 @@ TEST_F(ToolkitTest, IPv6PrefixBoundaries) {
         EXPECT_EQ(cases[i].prefix, address.GetNetmaskLen());
     }
 }
+#endif
 
 TEST_F(ToolkitTest, IPv4AndIPv6NetworksAreNotEqualOrContaining) {
     NetworkAddress ipv4("0.0.0.0/0");

@@ -66,9 +66,11 @@ protected:
 
 TEST_F(H323UtilTest, PIPSocketAddressAsString) {
 	EXPECT_STREQ("3.4.5.6:777", AsString(ipv4socket, 777));
+#ifdef hasIPV6
 	EXPECT_STREQ("[2001:db8:85a3:8d3:1319:8a2e:370:7344]:888", AsString(ipv6socket, 888));
 	EXPECT_STREQ("[::1]:888", AsString(ipv6socket_localhost, 888));
 	EXPECT_STREQ("::1", AsString(ipv6socket_localhost));
+#endif
 }
 
 TEST_F(H323UtilTest, H245UnicastIPAddressAsString) {
@@ -96,10 +98,12 @@ TEST_F(H323UtilTest, H225TransportAddressAsString) {
 	EXPECT_STREQ("3.4.5.6:999", AsDotString(h225transport_withipv4));
 	EXPECT_STREQ("3.4.5.6:999", AsDotString(h225transport_withipv4, true));
 	EXPECT_STREQ("3.4.5.6",     AsDotString(h225transport_withipv4, false));
+#ifdef hasIPV6
 	EXPECT_STREQ("[2001:db8:85a3:8d3:1319:8a2e:370:7344]:1111", AsDotString(h225transport_withipv6));
 	EXPECT_STREQ("[::1]:1111", AsDotString(h225transport_withipv6localhost));
 	EXPECT_STREQ("[2001:db8:85a3:8d3:1319:8a2e:370:7344]:1111", AsDotString(h225transport_withipv6, true));
 	EXPECT_STREQ("2001:db8:85a3:8d3:1319:8a2e:370:7344",        AsDotString(h225transport_withipv6, false));
+#endif
 }
 
 TEST_F(H323UtilTest, H225Port) {
@@ -117,14 +121,18 @@ TEST_F(H323UtilTest, H225Port) {
 TEST_F(H323UtilTest, H323TransportAddressAsString) {
 	EXPECT_STREQ("", AsString(H323TransportAddress()));
 	EXPECT_STREQ("6.7.8.9:4567", AsString(h323transport_withipv4));
+#ifdef hasIPV6
 	EXPECT_STREQ("[2001:db8:85a3:8d3:1319:8a2e:370:7344]:5678", AsString(h323transport_withipv6));
+#endif
 }
 
 TEST_F(H323UtilTest, H225TransportAddressGetVersion) {
 	EXPECT_EQ(4u, GetVersion(h225transport_withipv4));
 	EXPECT_EQ(4u, GetVersion(H225_TransportAddress()));	// empty H225_TransportAddress defaults to IPv4
+#ifdef hasIPV6
 	EXPECT_EQ(6u, GetVersion(h225transport_withipv6));
 	EXPECT_EQ(6u, GetVersion(h225transport_withipv6localhost));
+#endif
 }
 
 TEST_F(H323UtilTest, EndpointTypeAsString) {
@@ -248,25 +256,30 @@ TEST_F(H323UtilTest, IsIPAddress) {
 	EXPECT_TRUE(IsIPAddress("1.2.3.4"));
 	EXPECT_TRUE(IsIPAddress("1.2.3.4:999"));
 	EXPECT_TRUE(IsIPAddress("255.255.255.255"));
+#ifdef hasIPV6
 	EXPECT_TRUE(IsIPAddress("2001:0db8:85a3:08d3:1319:8a2e:0370:7344"));
 	EXPECT_TRUE(IsIPAddress("::1"));
+#endif
 	EXPECT_FALSE(IsIPAddress("a.b.c.d"));
 	EXPECT_FALSE(IsIPAddress("1.2.3.4.5"));
 	EXPECT_FALSE(IsIPAddress("1.2.3.4:"));
 }
 
 TEST_F(H323UtilTest, IsIPv6Address) {
+#ifdef hasIPV6
 	EXPECT_TRUE(IsIPv6Address("2001:0db8:85a3:08d3:1319:8a2e:0370:7344"));
 	EXPECT_TRUE(IsIPv6Address("2001:0db8:0000:08d3:0000:8a2e:0070:7344"));
 	EXPECT_TRUE(IsIPv6Address("2001:db8:0:8d3:0:8a2e:70:7344"));
 	EXPECT_TRUE(IsIPv6Address("[2001:0db8:85a3:08d3:1319:8a2e:0370:7344]"));
 	EXPECT_TRUE(IsIPv6Address("[2001:0db8:85a3:08d3:1319:8a2e:0370:7344]:1234"));
 	EXPECT_TRUE(IsIPv6Address("::1"));
+#endif
 	EXPECT_FALSE(IsIPv6Address("1.2.3.4"));
 	EXPECT_FALSE(IsIPv6Address("abcd"));
 	EXPECT_FALSE(IsIPv6Address(""));
 }
 
+#ifdef hasIPV6
 TEST_F(H323UtilTest, UnmapIPv4Address) {
 	PIPSocket::Address ip = ipv6socket_ipv4mapped;
 	UnmapIPv4Address(ip);
@@ -289,6 +302,13 @@ TEST_F(H323UtilTest, MapIPv4Address) {
 	MapIPv4Address(ip);
 	EXPECT_EQ(6u, ip.GetVersion());
 }
+#else
+TEST_F(H323UtilTest, UnmapIPv4Address) {
+	PIPSocket::Address ip = ipv4socket;
+	UnmapIPv4Address(ip);
+	EXPECT_EQ(4u, ip.GetVersion());
+}
+#endif
 
 TEST_F(H323UtilTest, IsLoopback) {
 	PIPSocket::Address ip;
@@ -314,6 +334,7 @@ TEST_F(H323UtilTest, IsLocal) {
 	EXPECT_TRUE(IsPrivate(ip4_3));
 	EXPECT_TRUE(IsPrivate(ip4_4));
 
+#ifdef hasIPV6
 	EXPECT_TRUE(IsPrivate(ip6_1));
 	EXPECT_TRUE(IsPrivate(ip6_2));
 	EXPECT_FALSE(IsPrivate(ip6_2_n));
@@ -321,6 +342,7 @@ TEST_F(H323UtilTest, IsLocal) {
 	EXPECT_FALSE(IsPrivate(ip6_3_n));
 	EXPECT_TRUE(IsPrivate(ip6_4));
 	EXPECT_FALSE(IsPrivate(ip6_5));
+#endif
 }
 
 TEST_F(H323UtilTest, IsInNetwork) {
