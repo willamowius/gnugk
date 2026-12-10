@@ -214,6 +214,8 @@ Default: <tt>N/A</tt><newline>
 Specify the IP address for default routing.
 Use this to specify which default IP address to use in a multihomed
 virtual environment where there may be many virtual interfaces on one host.
+Without Bind=, a gatekeeper with several Home IPs uses the Home IP on the
+interface of the operating system's default route.
 
 <item><tt/EndpointIDSuffix=_tgdz646438/<newline>
 Default: <tt/_endp/<newline>

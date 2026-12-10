@@ -131,14 +131,17 @@ def teardown():
                 shutil.rmtree(os.path.join(NETNS_ETC, name), ignore_errors=True)
 
 
-def _write_name_resolution(host):
+def write_name_resolution(host, extra=None):
     """'ip netns exec' bind mounts /etc/netns/<ns>/{hosts,resolv.conf}: give every namespace all test
     hosts and no DNS server, so name lookups (H323Plus does reverse lookups of the gatekeeper) don't
-    wait for DNS timeouts"""
+    wait for DNS timeouts; extra: more hosts file lines (eg. "10.0.0.1\tmyname"), for the next processes
+    started in the namespace"""
     path = os.path.join(NETNS_ETC, ns(host))
     os.makedirs(path, exist_ok=True)
     with open(os.path.join(path, "hosts"), "w") as f:
         f.write("127.0.0.1\tlocalhost\n")
+        for line in extra or []:
+            f.write(line + "\n")
         for name, addr in HOST_IPS.items():
             f.write("%s\t%s\n" % (addr, name))
         for name, addr in HOST_IPS6.items():
@@ -150,7 +153,7 @@ def _write_name_resolution(host):
 
 
 def _add_ns(host):
-    _write_name_resolution(host)
+    write_name_resolution(host)
     ip("netns", "add", ns(host))
     in_ns(host, "ip", "link", "set", "lo", "up")
     # keep no TIME-WAIT sockets (IPv4 and IPv6): closed connections of one test would otherwise block
@@ -167,6 +170,23 @@ def _attach_to_bridge(host, addr):
         in_ns(host, "sysctl", "-qw", "net.ipv6.conf.all.disable_ipv6=0")
         in_ns(host, "ip", "-6", "addr", "add", HOST_IPS6[host] + "/64", "dev", "eth0", "nodad")
     in_ns(host, "ip", "link", "set", "eth0", "up")
+
+
+def add_host(host, addr, namespace=True):
+    """an extra host for a scenario that builds its own network next to the main topology: its namespace
+    (without interfaces besides lo, the scenario adds them) and its address in HOST_IPS; namespace=False only
+    adds the name, eg. for another address of a host"""
+    HOST_IPS[host] = addr
+    if namespace:
+        _add_ns(host)
+
+
+def remove_host(host):
+    """remove a host added with add_host()"""
+    HOST_IPS.pop(host, None)
+    if os.path.exists("/run/netns/" + ns(host)):
+        ip("netns", "del", ns(host), check=False)
+    shutil.rmtree(os.path.join(NETNS_ETC, ns(host)), ignore_errors=True)
 
 
 def setup():

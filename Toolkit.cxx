@@ -362,6 +362,16 @@ void Toolkit::RouteTable::InitTable()
 #ifdef hasIPV6
 		defAddrV6 = home[0];
 #endif
+	} else {
+		// multi-homed: prefer the Home IP on the default route's interface over the IP of our hostname
+		Address routeIP = GetDefaultIP(4);
+		if (routeIP.IsValid())
+			defAddr = routeIP;
+#ifdef hasIPV6
+		routeIP = GetDefaultIP(6);
+		if (routeIP.IsValid())
+			defAddrV6 = routeIP;
+#endif
 	}
 	// Bind= always sets the default IP
 	PString bind = GkConfig()->GetString("Bind", "");
@@ -433,12 +443,38 @@ void Toolkit::RouteTable::InitTable()
 	}
 }
 
-// get default route from route table, because GetGatewayAddress() is broken until PTLib 2.11.1
+// get the Home IP on the interface of the OS default route
+// (the default route is not in rtable, so ask the OS; GetGatewayAddress() is broken until PTLib 2.11.1)
 PIPSocket::Address Toolkit::RouteTable::GetDefaultIP(unsigned version) const
 {
-	for (RouteEntry *entry = rtable_begin; entry != rtable_end; ++entry) {
-		if ((entry->GetNetMask() == 0) && (entry->GetDestination().GetVersion() == version))
-			return GetLocalAddress(entry->GetDestination());
+	PIPSocket::RouteTable r_table;
+	InterfaceTable if_table;
+	if (!PIPSocket::GetRouteTable(r_table) || !PIPSocket::GetInterfaceTable(if_table))
+		return Address(0);
+	for (PINDEX r = 0; r < r_table.GetSize(); ++r) {
+		// PTLib reports the IPv4 default route with IP version 0
+		if (!r_table[r].GetNetMask().IsAny() || ((r_table[r].GetNetwork().GetVersion() == 6) != (version == 6)))
+			continue;
+		// skip the IPv6 'unreachable' default routes on the loopback interface
+		PCaselessString iface = r_table[r].GetInterface();
+		if (iface == "lo" || iface == "lo0")
+			continue;
+		const Address gateway = r_table[r].GetDestination();
+		Address firstIP(0);
+		for (PINDEX n = 0; n < if_table.GetSize(); ++n) {
+			const Address & ip = if_table[n].GetAddress();
+			if ((if_table[n].GetName() != r_table[r].GetInterface()) || (ip.GetVersion() != version)
+				|| ip.IsLoopback() || !Toolkit::Instance()->IsGKHome(ip))
+				continue;
+			// with several IPs on the interface, prefer the one in the gateway's network (that's what the OS uses)
+			const Address & mask = if_table[n].GetNetMask();
+			if (gateway.IsValid() && (gateway.GetVersion() == version) && ((ip & mask) == (gateway & mask)))
+				return ip;
+			if (!firstIP.IsValid())
+				firstIP = ip;
+		}
+		if (firstIP.IsValid())
+			return firstIP;
 	}
 	return Address(0);
 }
