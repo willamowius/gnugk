@@ -108,7 +108,7 @@ template<class T> T *Singleton<T>::Instance()
 	return m_Instance;
 }
 
-// Function to check for existance of singleton
+// Function to check for existence of singleton
 template<class T> bool Singleton<T>::InstanceExists()
 {
 	return (m_Instance != NULL);
