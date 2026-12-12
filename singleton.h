@@ -2,7 +2,7 @@
 //
 // singleton.h
 //
-// Copyright (c) 2001-2013, Jan Willamowius
+// Copyright (c) 2001-2026, Jan Willamowius
 //
 // All singleton objects are put into a list
 // so that it would be delete when program exits.
@@ -108,7 +108,7 @@ template<class T> T *Singleton<T>::Instance()
 	return m_Instance;
 }
 
-// Function to check for existance of singleton
+// Function to check for existence of singleton
 template<class T> bool Singleton<T>::InstanceExists()
 {
 	return (m_Instance != NULL);
