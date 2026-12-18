@@ -12,10 +12,10 @@ RUN apt-get update && apt-get install -y \
 	flex \
 	git \
 	libcurl4-gnutls-dev \
-	libgeoip-dev \
+	libmaxminddb-dev \
 	libhiredis-dev \
 	libldap2-dev \
-	liblua5.3-dev \
+	liblua5.4-dev \
 	libmosquitto-dev \
 	libmysqlclient-dev \
 	libpq-dev \
@@ -26,8 +26,6 @@ RUN apt-get update && apt-get install -y \
 	nlohmann-json3-dev \
 	pkg-config \
 	unixodbc-dev
-
-RUN ln -s /usr/lib/x86_64-linux-gnu/liblua5.3.a /usr/lib/x86_64-linux-gnu/liblua.a
 
 RUN cd ~ && \
 	git clone https://github.com/willamowius/ptlib.git && \
@@ -44,7 +42,7 @@ RUN cd ~ && \
 RUN cd ~ && \
 	git clone https://github.com/willamowius/gnugk.git && \
 	cd gnugk && \
-	./configure --enable-h46018 --disable-netsnmp --with-lua-include-dir=/usr/include/lua5.3/ --enable-large-fdset && \
+	./configure --enable-h46018 --disable-netsnmp --enable-large-fdset && \
 	make optnoshared && \
 	cp -p obj_linux_x86_64_s/gnugk /usr/local/bin/ && \
 	cp -p etc/docker.ini /gatekeeper.ini
