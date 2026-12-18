@@ -33,7 +33,8 @@ jobs:
     - name: Install dependencies
       run: |
         packages="git ca-certificates g++ pkg-config automake make flex bison \
-          libssl-dev default-libmysqlclient-dev libsqlite3-dev libpq-dev unixodbc-dev liblua5.3-dev libgeoip-dev \
+          libssl-dev default-libmysqlclient-dev libsqlite3-dev libpq-dev unixodbc-dev liblua5.4-dev \
+          libldap2-dev libmaxminddb-dev \
           libcurl4-openssl-dev libsnmp-dev firebird-dev librabbitmq-dev libhiredis-dev libmosquitto-dev \
           nlohmann-json3-dev libssh-dev"
         export DEBIAN_FRONTEND=noninteractive
@@ -51,6 +52,11 @@ jobs:
       uses: actions/checkout@v6
       with:
         persist-credentials: false
+
+    # the workspace is owned by the runner user, not by root in the container, so git refuses it
+    # without this, and CodeQL then can't find the repository root
+    - name: Mark workspace as safe for git
+      run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
     # built before CodeQL is initialized, so only GnuGk itself is analyzed
     - name: Build PTLib and H323Plus
