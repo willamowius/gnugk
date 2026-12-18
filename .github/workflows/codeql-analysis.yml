@@ -20,6 +20,7 @@ jobs:
   analyze:
     name: Analyze (C/C++)
     runs-on: ubuntu-24.04
+    container: debian:13
     permissions:
       contents: read
       security-events: write
@@ -28,28 +29,28 @@ jobs:
       OPENH323DIR: ${{ github.workspace }}/../h323plus
 
     steps:
-    - name: Checkout repository
-      uses: actions/checkout@v6
-      with:
-        persist-credentials: false
-
-    # the runner's apt mirrors are sometimes out of sync (package index names a version that was already
-    # removed from the pool after a security update), so refresh the index and retry
+    # installed before checkout, so actions/checkout finds git and makes a real repository
     - name: Install dependencies
       run: |
-        packages="g++ pkg-config automake make flex bison \
-          libssl-dev libmysqlclient-dev libsqlite3-dev libpq-dev unixodbc-dev liblua5.3-dev libgeoip-dev \
+        packages="git ca-certificates g++ pkg-config automake make flex bison \
+          libssl-dev default-libmysqlclient-dev libsqlite3-dev libpq-dev unixodbc-dev liblua5.3-dev libgeoip-dev \
           libcurl4-openssl-dev libsnmp-dev firebird-dev librabbitmq-dev libhiredis-dev libmosquitto-dev \
           nlohmann-json3-dev libssh-dev"
+        export DEBIAN_FRONTEND=noninteractive
         for attempt in 1 2 3; do
-          if sudo apt-get update -o Acquire::Retries=3 \
-              && sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 $packages; then
+          if apt-get update -o Acquire::Retries=3 \
+              && apt-get install -y --no-install-recommends -o Acquire::Retries=3 $packages; then
             exit 0
           fi
           echo "::warning::apt-get failed (attempt $attempt of 3), retrying in 30 s"
           sleep 30
         done
         exit 1
+
+    - name: Checkout repository
+      uses: actions/checkout@v6
+      with:
+        persist-credentials: false
 
     # built before CodeQL is initialized, so only GnuGk itself is analyzed
     - name: Build PTLib and H323Plus
