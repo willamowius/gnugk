@@ -146,9 +146,6 @@ Ratings: L = likelihood, I = impact (H/M/L). "Existing" lists mitigations known 
 | # | Threat | STRIDE | L/I | Existing | Gaps |
 |---|--------|--------|-----|----------|------|
 | B1 | SQL injection via alias, CLI, IP, call ID in `%{...}` placeholders (`sqlauth.cxx`, `sqlacct.cxx`, `SqlPolicy`) | T/E/I | M/H | `GkSQLConnection::EscapeString`, `EscapeAcctParam` | Audit every driver's `EscapeString` (esp. ODBC/Firebird/Oracle) and every template path; migrate to prepared statements |
-| B2 | LDAP filter injection in `LDAPPasswordAuth`/`LDAPAliasAuth`/H.350 | T/E | M/H | Deprecated APIs replaced in `pldap.cxx` | RFC 4515 escaping of `* ( ) \ NUL` for every network-derived value |
-| B3 | Redis command injection (`gksql_redis.cxx`) | T/E | M/H | – | Use argv-style command building, never string concatenation |
-| B4 | HTTP auth/policy/acct over plain HTTP, URL parameter injection | I/T | M/M | – | URL-encode substituted values; HTTPS + cert verification |
 | B5 | Backend slow/unavailable stalls RAS/signalling threads | D | H/M | Connection pools, timeouts per driver | Verify every backend call has a bounded timeout; define fail-open vs fail-closed per module |
 | B6 | Lua scripts receive raw network values | E | L/H | Admin-authored scripts | Document that scripts must treat inputs as untrusted; no sandbox (`os`, `io` available) |
 | B7 | Accounting injection into CDR files / syslog / AMQP (newline injection, CSV injection) | T | M/L | `EscapeAcctParam` | Strip CR/LF/control chars in `FileAcct`, `SyslogAcct` |
