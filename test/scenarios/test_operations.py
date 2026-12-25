@@ -440,7 +440,7 @@ def ssh_tools():
 
 
 def ssh_host_key(workdir, keytype):
-    """generate (once) a host key of keytype ('rsa' or 'ed25519') in workdir, return its file name"""
+    """generate (once) a host key of keytype ('rsa', 'ed25519' or 'mldsa44-ed25519') in workdir, return its file name"""
     keyfile = os.path.join(workdir, "ssh_host_%s_key" % keytype)
     if not os.path.exists(keyfile):
         args = ["ssh-keygen", "-q", "-t", keytype, "-N", "", "-f", keyfile]
@@ -452,11 +452,12 @@ def ssh_host_key(workdir, keytype):
 
 def ssh_config(workdir, **auth):
     from harness.gnugk import status_password
-    # GnuGk takes Ed25519Key / RSAKey / DSAKey from [GkStatus::Auth], the defaults point to /etc/ssh/,
+    # GnuGk takes MLDSAKey / Ed25519Key / RSAKey / DSAKey from [GkStatus::Auth], the defaults point to /etc/ssh/,
     # so set all of them: by default only the test RSA key is used
     section = {"rule": "password", "admin": status_password(workdir, "admin", "secret"), "DelayReject": "0",
                "RSAKey": ssh_host_key(workdir, "rsa"), "DSAKey": os.path.join(workdir, "no-dsa-key"),
-               "Ed25519Key": os.path.join(workdir, "no-ed25519-key")}
+               "Ed25519Key": os.path.join(workdir, "no-ed25519-key"),
+               "MLDSAKey": os.path.join(workdir, "no-mldsa-key")}
     section.update(auth)
     return {"Gatekeeper::Main": {"SshStatusPort": "1"}, "GkStatus::Auth": section}
 
@@ -564,6 +565,105 @@ def test_ssh_status_port_broken_ed25519_key(start_gk, workdir, ssh_tools):
     code, out = ssh_run("admin", "secret", "Version")
     assert code != 0 and "Gatekeeper(GNU)" not in out, (code, out)
     assert gk.trace_count("No usable SSH host key found") >= 1
+    assert gk.alive()
+
+
+def need_ssh_client(query, algorithm):
+    """skip the test if the ssh client doesn't know the algorithm (query: 'kex' or 'key')"""
+    done = subprocess.run(["ssh", "-Q", query], capture_output=True, text=True)
+    if algorithm not in done.stdout.split():
+        pytest.skip("needs an ssh client with " + algorithm)
+
+
+def need_gk_pqc(gk, feature):
+    """xfail the test if the libssh / OpenSSL GnuGk runs with doesn't support it yet
+    (feature: 'key exchange' or 'host keys'); call it before need_ssh_client()"""
+    gk.require("ssh")
+    if gk.trace_count("post-quantum %s=yes" % feature) == 0:
+        pytest.xfail("libssh / OpenSSL don't support SSH post-quantum %s yet" % feature)
+
+
+def need_gk_pqc_keys(start_gk, workdir):
+    """xfail / skip the test if GnuGk or the ssh client don't support ML-DSA keys: runs a GnuGk of its own,
+    because old ssh-keygen versions can't generate the key for the real one"""
+    gk = start_gk(ssh_config(workdir), name="gnugk-check")
+    need_gk_pqc(gk, "host keys")
+    need_ssh_client("key", "ssh-mldsa44-ed25519")
+    gk.stop()
+
+
+def test_ssh_status_port_pqc_key_exchange(start_gk, workdir, ssh_tools):
+    """a client that only accepts the ML-KEM hybrid key exchange logs in, also without a post-quantum host key,
+    and a classical client still gets in"""
+    gk = start_gk(ssh_config(workdir))
+    need_gk_pqc(gk, "key exchange")
+    need_ssh_client("kex", "mlkem768x25519-sha256")
+    code, out = ssh_run("admin", "secret", "Version", options={"KexAlgorithms": "mlkem768x25519-sha256"})
+    assert "Gatekeeper(GNU)" in out, (code, out)
+    assert gk.trace_count("SSH key exchange mlkem768x25519-sha256 (post-quantum)") == 1
+    code, out = ssh_run("admin", "secret", "Version", options={"KexAlgorithms": "ecdh-sha2-nistp256"})
+    assert "Gatekeeper(GNU)" in out, (code, out)
+    assert gk.trace_count("SSH key exchange ecdh-sha2-nistp256, ") == 1
+
+
+def test_ssh_status_port_mldsa(start_gk, workdir, ssh_tools):
+    """MLDSAKey= alone: the client gets exactly that host key, the right password logs in, a wrong one is
+    refused; a client that only takes Ed25519 host keys doesn't get in"""
+    need_gk_pqc_keys(start_gk, workdir)
+    keyfile = ssh_host_key(workdir, "mldsa44-ed25519")
+    gk = start_gk(ssh_config(workdir, MLDSAKey=keyfile, RSAKey=os.path.join(workdir, "no-rsa-key")))
+    pinned = ssh_pinned(workdir, keyfile, "ssh-mldsa44-ed25519")
+    code, out = ssh_run("admin", "secret", "Version", options=pinned)
+    assert "Gatekeeper(GNU)" in out, (code, out)
+    assert gk.trace_count("host key ssh-mldsa44-ed25519") >= 1
+    code, out = ssh_run("admin", "wrong", "Version", options=pinned)
+    assert code != 0 and "Gatekeeper(GNU)" not in out, (code, out)
+    code, out = ssh_run("admin", "secret", "Version", options={"HostKeyAlgorithms": "ssh-ed25519"})
+    assert code != 0 and "Gatekeeper(GNU)" not in out, (code, out)
+    assert gk.alive()
+
+
+def test_ssh_status_port_mldsa_and_classical(start_gk, workdir, ssh_tools):
+    """MLDSAKey=, Ed25519Key= and RSAKey= together: each client gets the host key type it asks for"""
+    need_gk_pqc_keys(start_gk, workdir)
+    mldsa = ssh_host_key(workdir, "mldsa44-ed25519")
+    ed25519 = ssh_host_key(workdir, "ed25519")
+    rsa = ssh_host_key(workdir, "rsa")
+    gk = start_gk(ssh_config(workdir, MLDSAKey=mldsa, Ed25519Key=ed25519, RSAKey=rsa))
+    for keyfile, algorithms in [(mldsa, "ssh-mldsa44-ed25519"), (ed25519, "ssh-ed25519"),
+                                (rsa, "rsa-sha2-512,rsa-sha2-256")]:
+        code, out = ssh_run("admin", "secret", "Version", options=ssh_pinned(workdir, keyfile, algorithms))
+        assert "Gatekeeper(GNU)" in out, (algorithms, code, out)
+    assert gk.alive()
+
+
+def test_ssh_status_port_mldsa_unusable(start_gk, workdir, ssh_tools):
+    """an MLDSAKey= file GnuGk can't use (not a key, or no support in libssh) is logged and skipped, the RSA key
+    still works"""
+    broken = os.path.join(workdir, "broken_mldsa_key")
+    with open(broken, "w") as f:
+        f.write("-----BEGIN OPENSSH PRIVATE KEY-----\nnot a key\n-----END OPENSSH PRIVATE KEY-----\n")
+    os.chmod(broken, 0o600)
+    gk = start_gk(ssh_config(workdir, MLDSAKey=broken))
+    gk.require("ssh")
+    code, out = ssh_run("admin", "secret", "Version")
+    assert "Gatekeeper(GNU)" in out, (code, out)
+    assert gk.trace_count("Error loading ML-DSA key " + broken) \
+        + gk.trace_count("Ignoring ML-DSA key " + broken) >= 1
+    assert gk.alive()
+
+
+def test_ssh_status_port_mldsa_public_key(start_gk, workdir, ssh_tools):
+    """jan=ssh-mldsa44-ed25519 AAAA...: jan logs in with that key, but not with another one"""
+    need_gk_pqc_keys(start_gk, workdir)
+    jan = ssh_client_key(workdir, "jan", "mldsa44-ed25519")
+    other = ssh_client_key(workdir, "other", "mldsa44-ed25519")
+    gk = start_gk(ssh_config(workdir, jan=public_key(jan)))
+    code, out = ssh_key_run("jan", jan, "Version")
+    assert "Gatekeeper(GNU)" in out, (code, out)
+    assert gk.trace_count("User jan logged in with SSH public key") == 1
+    code, out = ssh_key_run("jan", other, "Version")
+    assert code != 0 and "Gatekeeper(GNU)" not in out, (code, out)
     assert gk.alive()
 
 

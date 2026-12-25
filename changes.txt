@@ -4,10 +4,13 @@ Changes from 5.18 to 5.19
 - changed: EnableH46018=1 now always turns off direct mode
 - changed: H.460.18 traversal neighbors are required to have a password configured
 - changed: LUA is now linked dynamically
-- SSH public key login for the status port: [GkStatus::Auth] jan=ssh-ed25519 AAAA... (several keys separated by ','),
-  users with keys can't log in with a password
+- SSH public key login for the status port: [GkStatus::Auth] jan=ssh-ed25519 AAAA...
 - new switch [GkStatus::Auth] Ed25519Key= to use an Ed25519 host key for SSH status port access
   (default: /etc/ssh/ssh_host_ed25519_key, requires libssh >= 0.7.0)
+- new switch [GkStatus::Auth] MLDSAKey= to use a post-quantum ML-DSA-44/Ed25519 host key for SSH status port access
+  (default: /etc/ssh/ssh_host_mldsa44_ed25519_key, requires a libssh with ssh-mldsa44-ed25519 support,
+  detected at runtime)
+- log the negotiated SSH key exchange and host key type and whether libssh supports post-quantum algorithms
 - BUGFIX(Toolkit.cxx) fix detecting default route on Linux for multi-homed gatekeepers
 - BUGFIX(gktimer.*) find H.460.19 keep-alive timers faster
 - BUGFIX(RasTbl.cxx) don't start H.460.19 keep-alive timers without a socket to send them

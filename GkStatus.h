@@ -243,4 +243,9 @@ protected:
 	Address m_addr;
 };
 
+#ifdef HAS_LIBSSH
+/// write the libssh version and its post-quantum support to the trace, call after ssh_init()
+void LogSSHCapabilities();
+#endif
+
 #endif // GKSTATUS_H

@@ -58,8 +58,8 @@ static const PINDEX maxCommandLength = 2048;	// commands/lines from status clien
 // the switches allowed in the [GkStatus::Auth] section share it with the user accounts, but they are not users
 static bool IsAuthSwitch(const PString & name)
 {
-	static const char * const switches[] = { "rule", "default", "regex", "DSAKey", "RSAKey", "Ed25519Key", "Shutdown",
-		"DelayReject", "LoginTimeout", "KeyFilled", "WorkerThreadIdleTimeout", "MaxWorkerThreads" };
+	static const char * const switches[] = { "rule", "default", "regex", "DSAKey", "RSAKey", "Ed25519Key", "MLDSAKey",
+		"Shutdown", "DelayReject", "LoginTimeout", "KeyFilled", "WorkerThreadIdleTimeout", "MaxWorkerThreads" };
 	for (unsigned i = 0; i < sizeof(switches) / sizeof(switches[0]); ++i) {
 		if (name *= switches[i])	// "*=": case insensitive, like the config lookup
 			return true;
@@ -472,6 +472,38 @@ bool SSHStatusClient::IsAuthorizedKey(const PString & login, const ssh_key key) 
 	return false;
 }
 
+#if LIBSSH_VERSION_INT >= SSH_VERSION_INT(0, 8, 0)
+// hybrid post-quantum key exchange algorithms combine a classical key exchange with ML-KEM or Streamlined NTRU Prime
+static bool IsPQCKeyExchange(const PString & algo)
+{
+	return algo.Find("mlkem") != P_MAX_INDEX || algo.Find("sntrup") != P_MAX_INDEX;
+}
+#endif
+
+// does the libssh we are running with support post-quantum (ML-DSA-44/Ed25519) keys ?
+// can't be checked when compiling GnuGk: the libssh headers don't show it (it also depends on the OpenSSL
+// version used to build libssh) and the shared library can be updated without recompiling GnuGk
+static bool HasPQCHostKeySupport()
+{
+	return ssh_key_type_from_name("ssh-mldsa44-ed25519") != SSH_KEYTYPE_UNKNOWN;
+}
+
+void LogSSHCapabilities()
+{
+	bool pqcKeyExchange = false;
+#if LIBSSH_VERSION_INT >= SSH_VERSION_INT(0, 8, 0)
+	// libssh only accepts algorithms that it supports
+	ssh_session session = ssh_new();
+	if (session) {
+		pqcKeyExchange = (ssh_options_set(session, SSH_OPTIONS_KEY_EXCHANGE, "mlkem768x25519-sha256") == SSH_OK)
+			|| (ssh_options_set(session, SSH_OPTIONS_KEY_EXCHANGE, "sntrup761x25519-sha512@openssh.com") == SSH_OK);
+		ssh_free(session);
+	}
+#endif
+	PTRACE(3, "STATUS\tlibssh " << ssh_version(0) << ": post-quantum key exchange=" << (pqcKeyExchange ? "yes" : "no")
+		<< ", post-quantum host keys=" << (HasPQCHostKeySupport() ? "yes" : "no"));
+}
+
 // set a host key for the SSH status port, returns true if the key was loaded
 static bool SetSSHHostKey(ssh_bind sshbind, ssh_bind_options_e option, const char * keyType, const PString & keyFile)
 {
@@ -506,6 +538,12 @@ PBoolean SSHStatusClient::Accept(PSocket & socket)
 	const ssh_bind_options_e dsaOption = SSH_BIND_OPTIONS_HOSTKEY;
 	keyAvailable = SetSSHHostKey(m_sshbind, SSH_BIND_OPTIONS_HOSTKEY, "Ed25519",
 		GkConfig()->GetString(authsec, "Ed25519Key", "/etc/ssh/ssh_host_ed25519_key")) || keyAvailable;
+	const PString mldsaKey = GkConfig()->GetString(authsec, "MLDSAKey", "/etc/ssh/ssh_host_mldsa44_ed25519_key");
+	if (HasPQCHostKeySupport()) {
+		keyAvailable = SetSSHHostKey(m_sshbind, SSH_BIND_OPTIONS_HOSTKEY, "ML-DSA", mldsaKey) || keyAvailable;
+	} else if (PFile::Exists(mldsaKey)) {
+		PTRACE(2, "STATUS\tIgnoring ML-DSA key " << mldsaKey << ": not supported by libssh " << ssh_version(0));
+	}
 #else
 	const ssh_bind_options_e rsaOption = SSH_BIND_OPTIONS_RSAKEY;
 	const ssh_bind_options_e dsaOption = SSH_BIND_OPTIONS_DSAKEY;
@@ -515,7 +553,7 @@ PBoolean SSHStatusClient::Accept(PSocket & socket)
 	keyAvailable = SetSSHHostKey(m_sshbind, dsaOption, "DSA",
 		GkConfig()->GetString(authsec, "DSAKey", "/etc/ssh/ssh_host_dsa_key")) || keyAvailable;
 	if (!keyAvailable) {
-		PTRACE(1, "No usable SSH host key found (Ed25519, RSA or DSA)");
+		PTRACE(1, "No usable SSH host key found (ML-DSA, Ed25519, RSA or DSA)");
 		SNMP_TRAP(7, SNMPError, Network, "No SSH keys");
 		socket.Close();
 		return false;
@@ -533,6 +571,17 @@ PBoolean SSHStatusClient::Accept(PSocket & socket)
 		SNMP_TRAP(7, SNMPError, Network, "SSH key exchange failed");
 		return false;
 	}
+#if LIBSSH_VERSION_INT >= SSH_VERSION_INT(0, 8, 0)
+	const PString kexAlgo = ssh_get_kex_algo(m_session);
+	ssh_key hostKey = NULL;
+	const char * hostKeyType = NULL;
+	if (ssh_get_server_publickey(m_session, &hostKey) == SSH_OK) {
+		hostKeyType = ssh_key_type_to_char(ssh_key_type(hostKey));
+		ssh_key_free(hostKey);
+	}
+	PTRACE(3, "STATUS\tSSH key exchange " << kexAlgo << (IsPQCKeyExchange(kexAlgo) ? " (post-quantum)" : "")
+		<< ", host key " << (hostKeyType ? hostKeyType : "unknown"));
+#endif
 
 	// set handle for SocketsReader
 	// libssh closes its socket itself (on errors, in ssh_disconnect() and ssh_free()),

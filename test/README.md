@@ -42,7 +42,7 @@ CDR with the right duration and cause, no call was left over and both endpoints 
 | `test_multihomed.py` | a gatekeeper with an outside and an inside interface (several Home IPs) in its own network behind a router that drops spoofed sources: RRQs to a parent and LRQs to a neighbor carry the IP of the default route's interface, whatever the hostname resolves to (default route outside / inside, hostname unresolvable, two default routes with different metrics), a neighbor call from an inside endpoint, `Bind=` still wins, calls without any IP config (three interfaces, default route, an OS route to a 4th network): each callee is reached from the IP of the interface the OS routes to it |
 | `test_neighbors.py` | `SendPrefixes` / `AcceptPrefixes` with three gatekeepers, LRQ forwarding (`ForwardLRQ`, `ForwardHopCount`, `AcceptForwardedLRQ`), LRQ loops (hop count, `LoopDetection`), a neighbor that doesn't answer (`NeighborTimeout`, `SendRetries`), LCFs from a third host with GK2's neighbor ID or Cisco's H.221 code (`AcceptNonNeighborLCF`), neighbor passwords, parent gatekeeper restart |
 | `test_nat_media.py` | NAT without H.460.18 (`ProxyForNAT`, NATs that change ports, `IgnoreSignaledIPs`, inbound calls), H.460.17 (also with an H.460.18 endpoint), H.460.26 (media over TCP, also with H.460.17, plain and H.460.18 endpoints), fake RTP from a third host (RTP injection / bleed, `RestrictRTPSources`, `LegacyPortDetection`), `RTPInactivityCheck`, H.235 half-call media, running out of RTP proxy ports |
-| `test_operations.py` | shutdown with a call up (status port and SIGTERM, `DisconnectCallsOnShutdown`), `MaintenanceMode`, the unregister and disconnect commands, `MakeCall`, query commands (`Find`, `PrintCallInfo`, `Who`, `Yell`, ...), status port garbage, `MaxStatusClients`, a status client that doesn't read, SSH status port (RSA and Ed25519 host keys, public key login), broken configs (reload and start), `RotateLog`, `setlog`, trace level |
+| `test_operations.py` | shutdown with a call up (status port and SIGTERM, `DisconnectCallsOnShutdown`), `MaintenanceMode`, the unregister and disconnect commands, `MakeCall`, query commands (`Find`, `PrintCallInfo`, `Who`, `Yell`, ...), status port garbage, `MaxStatusClients`, a status client that doesn't read, SSH status port (RSA, Ed25519 and post-quantum ML-DSA host keys, post-quantum key exchange, public key login), broken configs (reload and start), `RotateLog`, `setlog`, trace level |
 | `test_scripting.py` | `HttpPasswordAuth`, `http` routing (plain and JSON), `HttpAcct`, slow / down HTTP servers, `LuaAuth`, `lua` routing, `LuaAcct`, failing Lua scripts |
 | `test_robustness.py` | malformed RAS (random, truncated and bit-flipped RRQs), oversized alias arrays, malformed TPKT / Q.931, idle and half-open signaling connections, RAS messages with another endpoint's IDs from a third host (without protection, with MD5 tokens, with `CheckSenderIP`) |
 | `test_soak.py` | 100 calls in a row, GnuGk's memory, file descriptors and threads must stay flat |
@@ -58,7 +58,9 @@ CDR with the right duration and cause, no call was left over and both endpoints 
   `liblua5.4-dev`, GnuGk's configure finds them); the JSON routing test needs `nlohmann-json3-dev` and is skipped
   without it
 - for the SSH status port tests: libssh headers for the GnuGk build (`libssh-dev`) and `ssh` / `sshpass` to log
-  in (`openssh-client sshpass`), skipped without the client tools
+  in (`openssh-client sshpass`), skipped without the client tools;
+  the post-quantum tests are expected failures (xfail) as long as the installed libssh / OpenSSL don't support
+  the algorithms, and are skipped when only the ssh client is too old (host keys need OpenSSH 10.6)
 
 ## Build
 

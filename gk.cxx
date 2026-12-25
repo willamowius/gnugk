@@ -2033,6 +2033,8 @@ void Gatekeeper::Main()
     if (ssh_init() < 0) {
         PTRACE(1, "ssh_init() failed");
         SNMP_TRAP(7, SNMPError, Network, "SSH init failed");
+    } else {
+        LogSSHCapabilities();
     }
 #endif
 

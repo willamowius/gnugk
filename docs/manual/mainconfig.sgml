@@ -700,6 +700,7 @@ For the SSH status port (<tt/SshStatusPort=1/) you can configure SSH public keys
 The entry has the same format as a line in an OpenSSH <tt/authorized_keys/ file (key type, key and an optional comment,
 no options). Several keys are separated by commas, so the comments must not contain commas.
 Supported key types are Ed25519, ECDSA and RSA (RSA keys are used with SHA-2 signatures only), DSA keys are not accepted.
+Post-quantum keys (<tt/ssh-mldsa44-ed25519/) can be used if libssh supports them, see <tt/MLDSAKey/ below.
 A user with public keys can't log in with a password, neither on the SSH nor on the telnet status port.
 User names are case sensitive.
 <descrip>
@@ -734,7 +735,7 @@ Path for the file containing the DSA host key. (only used for SSH)
 
 DSA keys are insecure and not supported by libssh 0.11 and later. Use an Ed25519 key instead.
 
-For SSH access, you must have at least one of an Ed25519, RSA or DSA key configured.
+For SSH access, you must have at least one of an ML-DSA, Ed25519, RSA or DSA key configured.
 
 To generate a DSA key (press Enter twice to not set a passphrase)
 <tscreen><verb>
@@ -746,7 +747,7 @@ Default: <tt>/etc/ssh/ssh_host_rsa_key</tt><newline>
 <p>
 Path for the file containing the RSA host key. (only used for SSH)
 
-For SSH access, you must have at least one of an Ed25519, RSA or DSA key configured.
+For SSH access, you must have at least one of an ML-DSA, Ed25519, RSA or DSA key configured.
 
 To generate a RSA key (press Enter twice to not set a passphrase)
 <tscreen><verb>
@@ -762,11 +763,33 @@ Ed25519 is the recommended host key type. You can configure it together with an 
 to support older SSH clients. DSA keys are considered insecure and are no longer supported
 by current OpenSSH and libssh versions.
 
-For SSH access, you must have at least one of an Ed25519, RSA or DSA key configured.
+For SSH access, you must have at least one of an ML-DSA, Ed25519, RSA or DSA key configured.
 
 To generate an Ed25519 key (press Enter twice to not set a passphrase)
 <tscreen><verb>
 ssh-keygen -t ed25519 -f ssh_host_ed25519_key
+</verb></tscreen>
+
+<item><tt>MLDSAKey=/etc/ssh/ssh_host_mldsa44_ed25519_key</tt><newline>
+Default: <tt>/etc/ssh/ssh_host_mldsa44_ed25519_key</tt><newline>
+<p>
+Path for the file containing the post-quantum host key. (only used for SSH)
+
+This is a hybrid key (<tt/ssh-mldsa44-ed25519/) that combines ML-DSA-44 with Ed25519. SSH clients need to
+support this key type, too (eg. OpenSSH 10.6 or later), so you should also configure an Ed25519 key for other clients.
+OpenSSH 10.6 prefers other host key types when the gatekeeper offers them, use
+<tt/-o HostKeyAlgorithms=ssh-mldsa44-ed25519/ to select the post-quantum key.
+
+The key can only be used when libssh supports this key type, which also requires OpenSSL 3.5 or later.
+GnuGk checks this at runtime and ignores the key otherwise. Look for <tt/post-quantum host keys=yes/
+in the trace file at startup (trace level 3).
+
+The post-quantum key exchange (<tt/mlkem768x25519-sha256/, libssh 0.12 or later) doesn't need a post-quantum host key.
+It is used automatically when libssh and the SSH client support it.
+
+To generate a post-quantum key with OpenSSH 10.6 or later (press Enter twice to not set a passphrase)
+<tscreen><verb>
+ssh-keygen -t mldsa44-ed25519 -f ssh_host_mldsa44_ed25519_key
 </verb></tscreen>
 
 <item><tt/Shutdown=forbid/<newline>
