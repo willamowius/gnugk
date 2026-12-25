@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 if ! command -v pytest > /dev/null; then
-	echo "pytest is missing (pip install pytest)" >&2
+	echo "pytest is missing ('pip install pytest' or 'apt install python3-pytest')" >&2
 	exit 2
 fi
 exec pytest "$@"
