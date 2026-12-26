@@ -56,13 +56,13 @@ In order to stay up-to-date, run the following:
 <verb>
 cd ~/ptlib
 git pull
-make clean ; make optnoshared
+make optnoshared
 cd ~/h323plus
 git pull
-make clean ; make optnoshared
+make optnoshared
 cd ~/gnugk
 git pull
-make clean ; make optnoshared
+make optnoshared
 </verb>
 
 <sect1>Tracing GnuGk
