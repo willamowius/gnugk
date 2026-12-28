@@ -129,7 +129,7 @@ SetupAuthData::SetupAuthData(const SetupAuthData & obj)
 	m_fromRegistered(obj.m_fromRegistered),
 	m_routeToAlias(obj.m_routeToAlias), m_destinationRoutes(obj.m_destinationRoutes),
 	m_proxyMode(obj.m_proxyMode), m_clientAuthId(0), m_overTLS(false),
-	m_fromNeighbor(obj.m_fromNeighbor)
+	m_fromNeighbor(obj.m_fromNeighbor), m_rawSetup(obj.m_rawSetup), m_tokenEP(obj.m_tokenEP)
 {
 }
 
@@ -147,6 +147,8 @@ SetupAuthData & SetupAuthData::operator=(const SetupAuthData & obj)
 		m_destinationRoutes = obj.m_destinationRoutes;
 		m_overTLS = obj.m_overTLS;
 		m_fromNeighbor = obj.m_fromNeighbor;
+		m_rawSetup = obj.m_rawSetup;
+		m_tokenEP = obj.m_tokenEP;
 	}
 
 	return *this;
@@ -1279,6 +1281,29 @@ int SimplePasswordAuth::Check(
 	Q931AuthData & authData)
 {
 	return doCheck(msg, authData);
+}
+
+int SimplePasswordAuth::Check(SetupMsg & setup, SetupAuthData & authData)
+{
+	// only check with FullQ931Checking=1 and not for a Setup GnuGk sends itself (reroute, failover)
+	if (authData.m_rawSetup.IsEmpty())
+		return e_ok;
+
+	Q931 msg;
+	if (!msg.Decode(authData.m_rawSetup))
+		return e_fail;	// should never happen, was decoded before
+
+	H225_ArrayOf_AliasAddress aliases;
+	h235authptr auth;
+	if (authData.m_tokenEP) {
+		aliases = authData.m_tokenEP->GetAliases();
+		auth = authData.m_tokenEP->GetH235Authenticators();
+	}
+	PIPSocket::Address peerAddr;
+	WORD peerPort = 0;
+	setup.GetPeerAddr(peerAddr, peerPort);
+	Q931AuthData tokenData(aliases, peerAddr, peerPort, authData.m_overTLS, auth);
+	return doCheck(msg, tokenData);
 }
 
 

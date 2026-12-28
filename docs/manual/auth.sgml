@@ -292,6 +292,8 @@ Default: <tt/0/<newline>
 The H.235v3 spec mandates all Q,931 signaling messages (Setup, Alerting, Connect etc.)
 be secured with H.235.1 tokens. This is very good practice, but not all vendors implement it.
 (AudioCodes and Innovaphone do.)
+With this switch the password modules check the tokens in the Q.931 messages that are enabled in their
+rule in the &lsqb;Gatekeeper::Auth&rsqb; section. Without it no tokens in Q.931 messages are checked.
 
 <item><tt/CheckSendersID=0/<newline>
 Default: <tt/1/<newline>

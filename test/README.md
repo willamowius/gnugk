@@ -25,6 +25,7 @@ CDR with the right duration and cause, no call was left over and both endpoints 
 | `test_call_handling.py` | unknown alias, callee refuses (busy / rejected), callee hangs up, caller hangs up while ringing, unregistered caller (`AcceptUnregisteredCalls`), endpoint killed mid-call, separate H.245 channel, `H245TunnelingTranslation`, E.164 numbers and several aliases, call duration limit, Q.931 cause translation, 5 parallel calls |
 | `test_registration.py` | duplicate alias, keep-alive RRQs (no auth, MD5, H.235.1), registration expiry (with and without IRQ poll), additive registration |
 | `test_registration_auth.py` | MD5 and H.235.1 registration: right / wrong / missing password, unknown user |
+| `test_setup_auth.py` | H.235.1 tokens in the Q.931 Setup and Connect with `FullQ931Checking=1`: missing token, wrong hash, calls from a host without registration, a third host that uses a confirmed ARQ's call identifier, pre-granted ARQ, failover; nothing is checked with `FullQ931Checking=0` |
 | `test_addpasswd.py` | entries written by `addpasswd` for `SimplePasswordAuth` (padding byte from the section, `[Gatekeeper::Main]` or none; replacing an entry with another case) and for the status port (PBKDF2 and traditional) |
 | `test_routing.py` | direct mode, routed without H.245 routing, explicit IP dialing, registered callee dialed by IP, permanent gateway, gateway prefixes, round robin, failover, `RewriteE164`, `GWRewriteE164`, `RewriteCLI`, virtual queue (status port routing), alias case of the called alias (`CompareAliasCase`) |
 | `test_auth_modules.py` | `FileIPAuth`, `AliasAuth` / `[RasSrv::RRQAuth]` (sigip, also for E.164 numbers, sigaddr, allow / deny, `&` and `|`, alias order, default rule), `TwoAliasAuth`, `PrefixAuth` (IP and alias rules); alias case with `CompareAliasCase` |
@@ -249,6 +250,9 @@ gktestep --gk ip[:port]|--no-gk --alias name[,name...] --result file.json [optio
   --password pw        register with H.235 MD5 tokens
   --h2351              use H.235.1 (Procedure I) tokens instead of MD5, also in the call Setup
   --full-q931          with --h2351: put tokens into all Q.931 messages, not only the Setup
+  --q931-unsigned list    with --h2351: send these Q.931 messages without token (Setup,Connect)
+  --q931-wrong-hash list  with --h2351: sign these Q.931 messages with a wrong password (Setup,Connect)
+  --call-id id         caller: use this call identifier (32 hex digits) in the Setup
   --md5-unsigned list  send these RAS messages without MD5 token (RRQ,URQ,ARQ,BRQ,DRQ,IRR)
   --h46018             use H.460.18/.19 NAT traversal
   --h46019m            with --h46018: use H.460.19 RTP multiplexing (receive and send)

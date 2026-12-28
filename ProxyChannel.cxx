@@ -2528,7 +2528,7 @@ ProxySocket::Result CallSignalSocket::ReceiveData()
     overTLS = (dynamic_cast<TLSCallSignalSocket *>(this) != NULL);
 #endif
 
-    // validate all Q.931 messages, except Setup which is checked further down
+    // validate all Q.931 messages, except Setup which is checked in OnSetup()
     // checking all, would break authenticators that don't support new Q.931 checks
     if (q931pdu->GetMessageType() != Q931::SetupMsg) {
         Q931AuthData authData(aliases, _peerAddr, _peerPort, overTLS, auth);
@@ -2647,7 +2647,17 @@ ProxySocket::Result CallSignalSocket::ReceiveData()
 	case Q931::SetupMsg:
 		m_rawSetup = buffer;
 		m_rawSetup.MakeUnique();
-		OnSetup(msg);
+		if (GkConfig()->GetBoolean("H235", "FullQ931Checking", false)) {
+			// no CallRec, yet, with pre-granted ARQ
+			if (!fromEP && uuie && (uuie->m_h323_uu_pdu.m_h323_message_body.GetTag() == H225_H323_UU_PDU_h323_message_body::e_setup)) {
+				const H225_Setup_UUIE & setup = uuie->m_h323_uu_pdu.m_h323_message_body;
+				if (RasServer::Instance()->AcceptPregrantedCalls(setup, _peerAddr))
+					fromEP = RegistrationTable::Instance()->FindByEndpointId(setup.m_endpointIdentifier);
+			}
+			OnSetup(msg, true, fromEP);
+		} else {
+			OnSetup(msg);
+		}
 		break;
 	case Q931::CallProceedingMsg:
 		OnCallProceeding(msg);
@@ -4689,7 +4699,7 @@ bool CallSignalSocket::IsH46024Call(const H225_Setup_UUIE & setupBody)
 }
 #endif
 
-void CallSignalSocket::OnSetup(SignalingMsg * msg)
+void CallSignalSocket::OnSetup(SignalingMsg * msg, bool checkTokens, const endptr & tokenEP)
 {
 	PString err_msg;
 #ifdef HAS_AVAYA_SUPPORT
@@ -5311,6 +5321,10 @@ void CallSignalSocket::OnSetup(SignalingMsg * msg)
 	overTLS = (dynamic_cast<TLSCallSignalSocket *>(this) != NULL);
 #endif
 	SetupAuthData authData(m_call, m_call ? true : false, overTLS, fromNeighbor);
+	if (checkTokens) {
+		authData.m_rawSetup = m_rawSetup;
+		authData.m_tokenEP = tokenEP;
+	}
 
 #ifdef HAS_H46023
 	CallRec::NatStrategy natoffloadsupport = CallRec::e_natUnknown;

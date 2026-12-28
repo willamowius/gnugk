@@ -524,7 +524,7 @@ protected:
 	void RerouteCall(FacilityMsg *msg);
 
 	/// signaling message handlers
-	void OnSetup(SignalingMsg *msg);
+	void OnSetup(SignalingMsg * msg, bool checkTokens = false, const endptr & tokenEP = endptr(NULL));
 	void OnCallProceeding(SignalingMsg *msg);
 	void OnConnect(SignalingMsg *msg);
 	void OnAlerting(SignalingMsg *msg);

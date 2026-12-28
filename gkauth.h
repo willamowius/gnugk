@@ -240,6 +240,10 @@ struct SetupAuthData
 	bool m_overTLS;
     /// True if the Setup came from a neighbor gatekeeper
     bool m_fromNeighbor;
+	/// Setup as received, only set if the tokens in it have to be checked (FullQ931Checking=1)
+	PBYTEArray m_rawSetup;
+	/// registered endpoint the Setup came from, its authenticators check the tokens in m_rawSetup
+	endptr m_tokenEP;
 
 private:
 	SetupAuthData();
@@ -733,9 +737,8 @@ public:
 		Q931AuthData & authData
 		);
 
-    // for H.235.1 we use the generic Q931 Check() method
-    // at the point where this method is called all tokens are already gone
-	virtual int Check(SetupMsg & setup, SetupAuthData & authData) { return e_ok; }
+	// checks the H.235.1 tokens in the original Setup, they are already removed from the SetupMsg
+	virtual int Check(SetupMsg & setup, SetupAuthData & authData);
 
 
 protected:

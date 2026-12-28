@@ -22,6 +22,7 @@ Changes from 5.18 to 5.19
 - BUGFIX(ProxyChannel.cxx) fix dead lock between the multiplexed RTP inactivity check and accounting
 - BUGFIX(RasTbl.cxx) fix use-after-free race in H.460.24 Annex B between RTP and signaling threads
 - BUGFIX(gkauth.cxx) don't enable H.235.1 for a registered endpoint based on an unvalidated token in a later message
+- BUGFIX(gkauth.cxx,ProxyChannel.cxx) check H.235.1 tokens in Setup when FullQ931Checking=1 and Setup or SetupUnreg is enabled for the password authenticator
 - BUGFIX(gksql_odbc.cxx) escape backslashes if the ODBC data source doesn't answer the backslash probe, also probe with the Oracle, DB2 and Firebird dummy tables
 - BUGFIX(GkClient.h) make sure child gatekeeper sends always different CAT tokens
 - BUGFIX(RasSrv.cxx) fix crash on H.460.18 incoming call indication in direct mode

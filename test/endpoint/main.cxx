@@ -105,6 +105,64 @@ static bool RASTag(const PString & name, unsigned & tag)
 	return false;
 }
 
+#ifdef H323_SSL
+// H.235.1 (Procedure I) that leaves out the token, or signs with a wrong password, in selected Q.931 messages
+class SelectiveH2351 : public H2351_Authenticator
+{
+	PCLASSINFO(SelectiveH2351, H2351_Authenticator)
+public:
+	SelectiveH2351(const std::set<unsigned> & unsignedQ931, const std::set<unsigned> & wrongHashQ931)
+		: m_unsignedQ931(unsignedQ931), m_wrongHashQ931(wrongHashQ931), m_wrongHash(false) { }
+
+	virtual PObject * Clone() const { return new SelectiveH2351(*this); }
+
+	// H323Plus asks this before it adds the token and again right before it calls Finalise() for the message
+	virtual PBoolean IsSecuredSignalPDU(unsigned signalPDU, PBoolean received) const
+	{
+		if (!received) {
+			m_wrongHash = m_wrongHashQ931.count(signalPDU) > 0;
+			if (m_unsignedQ931.count(signalPDU) > 0)
+				return false;
+		}
+		return H2351_Authenticator::IsSecuredSignalPDU(signalPDU, received);
+	}
+
+	virtual PBoolean Finalise(PBYTEArray & rawPDU)
+	{
+		if (!m_wrongHash)
+			return H2351_Authenticator::Finalise(rawPDU);
+		m_wrongHash = false;
+		const PString rightPassword = password;
+		password = "not-the-password";
+		const PBoolean result = H2351_Authenticator::Finalise(rawPDU);
+		password = rightPassword;
+		return result;
+	}
+
+private:
+	std::set<unsigned> m_unsignedQ931;
+	std::set<unsigned> m_wrongHashQ931;
+	mutable bool m_wrongHash;
+};
+#endif
+
+// parse a list of Q.931 messages (Setup, Connect) into the H.225 message body tags
+static bool Q931Tags(const PString & list, std::set<unsigned> & tags)
+{
+	const PStringArray names = list.Tokenise(",", false);
+	for (PINDEX i = 0; i < names.GetSize(); ++i) {
+		if (names[i].Trim() *= "Setup")
+			tags.insert(H225_H323_UU_PDU_h323_message_body::e_setup);
+		else if (names[i].Trim() *= "Connect")
+			tags.insert(H225_H323_UU_PDU_h323_message_body::e_connect);
+		else {
+			cerr << "Unknown Q.931 message " << names[i] << endl;
+			return false;
+		}
+	}
+	return true;
+}
+
 // gatekeeper client that can turn its next keep-alive RRQ into an additive registration
 class TestGatekeeper : public H323Gatekeeper
 {
@@ -220,11 +278,25 @@ static PString connectDisplay;
 // --h245-address: the H.245 address to announce in the CallProceeding (eg. to test what the gatekeeper connects to)
 static PString announcedH245Address;
 
+static PBYTEArray forcedCallID;	// --call-id
+
 class TestConnection : public H323Connection
 {
 	PCLASSINFO(TestConnection, H323Connection)
 public:
 	TestConnection(H323EndPoint & ep, unsigned callReference) : H323Connection(ep, callReference) { }
+
+	// caller: use the call identifier given with --call-id
+	virtual PBoolean OnSendSignalSetup(H323SignalPDU & pdu)
+	{
+		if (forcedCallID.GetSize() == 16) {
+			H225_Setup_UUIE & setup = pdu.m_h323_uu_pdu.m_h323_message_body;
+			setup.IncludeOptionalField(H225_Setup_UUIE::e_callIdentifier);
+			setup.m_callIdentifier.m_guid.SetValue(forcedCallID);
+			PTRACE(1, "GKTESTEP\tSending the Setup with call identifier " << setup.m_callIdentifier.m_guid);
+		}
+		return H323Connection::OnSendSignalSetup(pdu);
+	}
 
 	virtual PBoolean OnSendCallProceeding(H323SignalPDU & pdu)
 	{
@@ -461,6 +533,8 @@ public:
 		}
 	}
 
+	void SetBadQ931(const std::set<unsigned> & unsignedQ931, const std::set<unsigned> & wrongHashQ931)
+		{ m_unsignedQ931 = unsignedQ931; m_wrongHashQ931 = wrongHashQ931; }
 	void UseTokens(TokenType tokens, bool fullQ931) { m_tokens = tokens; m_fullQ931 = fullQ931; }
 	void SetUnsignedRAS(const std::set<unsigned> & unsignedRAS) { m_unsignedRAS = unsignedRAS; }
 
@@ -725,6 +799,8 @@ private:
 	TokenType m_tokens;
 	bool m_fullQ931;
 	std::set<unsigned> m_unsignedRAS;
+	std::set<unsigned> m_unsignedQ931;
+	std::set<unsigned> m_wrongHashQ931;
 	PString m_epPassword;
 	PString m_reject;
 	unsigned m_answerDelay;
@@ -735,7 +811,7 @@ private:
 #ifdef H323_SSL
 	H235Authenticator * NewH2351()
 	{
-		H2351_Authenticator * auth = new H2351_Authenticator;
+		H2351_Authenticator * auth = new SelectiveH2351(m_unsignedQ931, m_wrongHashQ931);
 		auth->FullQ931Checking(m_fullQ931);
 		return auth;
 	}
@@ -1102,6 +1178,9 @@ void GkTestEp::Main()
 		"-h2351."
 		"-full-q931."
 		"-md5-unsigned:"
+		"-q931-unsigned:"
+		"-q931-wrong-hash:"
+		"-call-id:"
 		"-reject:"
 		"-hangup-after:"
 		"-answer-delay:"
@@ -1138,6 +1217,9 @@ void GkTestEp::Main()
 			"  --password pw        register with H.235 MD5 tokens\n"
 			"  --h2351              use H.235.1 (Procedure I) tokens instead of MD5, also in the call Setup\n"
 			"  --full-q931          with --h2351: put tokens into all Q.931 messages, not only the Setup\n"
+			"  --q931-unsigned list    with --h2351: send these Q.931 messages without token (Setup,Connect)\n"
+			"  --q931-wrong-hash list  with --h2351: sign these Q.931 messages with a wrong password (Setup,Connect)\n"
+			"  --call-id id         caller: use this call identifier (32 hex digits) in the Setup\n"
 			"  --md5-unsigned list  send these RAS messages without MD5 token (RRQ,URQ,ARQ,BRQ,DRQ,IRR)\n"
 			"  --h46018             use H.460.18/.19 NAT traversal\n"
 			"  --h46019m            with --h46018: use H.460.19 RTP multiplexing (receive and send)\n"
@@ -1231,6 +1313,11 @@ void GkTestEp::Main()
 	t120Encrypted = args.HasOption("t120-encrypted");
 	t120Connect = args.HasOption("t120-connect");
 	announcedH245Address = args.GetOptionString("h245-address");
+	if (args.HasOption("call-id") && !HexToBytes(args.GetOptionString("call-id"), forcedCallID)) {
+		cerr << "--call-id must be 32 hex digits" << endl;
+		SetTerminationValue(2);
+		return;
+	}
 	ep->DisableFastStart(args.HasOption("no-faststart"));
 	ep->DisableH245Tunneling(args.HasOption("no-tunneling"));
 	ep->SetSilenceDetectionMode(H323AudioCodec::NoSilenceDetection);
@@ -1315,6 +1402,13 @@ void GkTestEp::Main()
 	if (args.HasOption("password")) {
 		if (args.HasOption("h2351")) {
 #ifdef H323_SSL
+			std::set<unsigned> unsignedQ931, wrongHashQ931;
+			if (!Q931Tags(args.GetOptionString("q931-unsigned"), unsignedQ931)
+				|| !Q931Tags(args.GetOptionString("q931-wrong-hash"), wrongHashQ931)) {
+				SetTerminationValue(2);
+				return;
+			}
+			ep->SetBadQ931(unsignedQ931, wrongHashQ931);
 			ep->UseTokens(TestEndPoint::H2351Tokens, args.HasOption("full-q931"));
 			ep->SetEPPassword(args.GetOptionString("password"));	// for the call signaling
 #else

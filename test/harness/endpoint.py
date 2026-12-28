@@ -21,7 +21,8 @@ class Endpoint:
                  md5_unsigned=None, reject=None, hangup_after=None, tunneling=True, name=None, no_gk=False,
                  answer_delay=None, listen_port=None, bandwidth=None, brq=None, add_aliases=None,
                  gateway=False, ipv6=False, gk="gk", h46019m=False, t120=False, h245_address=None,
-                 t120_address=None, t120_ack=False, t120_connect=False, t120_encrypted=False, h46017=False, h46026=False, h235_media=False, user_input=None, user_input_mode=None, pause_after=None):
+                 t120_address=None, t120_ack=False, t120_connect=False, t120_encrypted=False, h46017=False, h46026=False, h235_media=False, user_input=None, user_input_mode=None, pause_after=None,
+                 q931_unsigned=None, q931_wrong_hash=None, call_id=None):
         """password: register with MD5 tokens, or H.235.1 tokens with h2351 (also in the call Setup,
         or in all Q.931 messages with full_q931). md5_unsigned: RAS messages to send without MD5 token,
         eg. ["URQ", "DRQ"]. reject: refuse incoming calls, "busy" or "denied".
@@ -51,6 +52,9 @@ class Endpoint:
         user_input: send this text as user input 1 second into the call, user_input_mode: "string" (H.245
         alphanumeric, default), "tone" (H.245 signal) or "q931" (keypad IE)
         pause_after: send an empty capability set this many seconds into the call, the full one 2 seconds later
+        q931_unsigned, q931_wrong_hash: with h2351, Q.931 messages (["Setup", "Connect"]) to send without token or
+        signed with a wrong password
+        call_id: caller: use this call identifier (32 hex digits) in the Setup
         """
         self.workdir = workdir
         self.host = host
@@ -84,6 +88,9 @@ class Endpoint:
         self.user_input = user_input
         self.user_input_mode = user_input_mode
         self.pause_after = pause_after
+        self.q931_unsigned = q931_unsigned
+        self.q931_wrong_hash = q931_wrong_hash
+        self.call_id = call_id
         number = next(_endpoint_numbers)
         self.listen_port = listen_port or SIGNAL_PORT_BASE + 2 * (number % SIGNAL_PORT_SLOTS)
         self.ras_port = 1719 if listen_port == 1720 else self.listen_port + 1
@@ -165,6 +172,12 @@ class Endpoint:
             args += ["--reject", self.reject]
         if self.md5_unsigned:
             args += ["--md5-unsigned", ",".join(self.md5_unsigned)]
+        if self.q931_unsigned:
+            args += ["--q931-unsigned", ",".join(self.q931_unsigned)]
+        if self.q931_wrong_hash:
+            args += ["--q931-wrong-hash", ",".join(self.q931_wrong_hash)]
+        if self.call_id:
+            args += ["--call-id", self.call_id]
         if call:
             args += ["--call", call]
         if calls != 1:
