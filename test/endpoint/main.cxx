@@ -1005,6 +1005,20 @@ static void SendSpoofedRAS(PArgList & args)
 		H323TransportAddress(localIP, 1720).SetPDU(rrq.m_callSignalAddress[0]);
 		rrq.m_rasAddress.SetSize(1);
 		H323TransportAddress(localIP, localPort).SetPDU(rrq.m_rasAddress[0]);
+		if (args.HasOption("spoof-sigaddr")) {	// a list of signaling addresses instead of our own
+			const PStringArray addrs = args.GetOptionString("spoof-sigaddr").Tokenise(",", false);
+			rrq.m_callSignalAddress.SetSize(addrs.GetSize());
+			for (PINDEX i = 0; i < addrs.GetSize(); ++i) {
+				const PINDEX colon = addrs[i].Find(':');
+				H323TransportAddress(PIPSocket::Address(addrs[i].Left(colon)), (WORD)addrs[i].Mid(colon + 1).AsUnsigned())
+					.SetPDU(rrq.m_callSignalAddress[i]);
+			}
+		}
+		if (args.HasOption("spoof-rasaddr")) {
+			const PString addr = args.GetOptionString("spoof-rasaddr");
+			H323TransportAddress(PIPSocket::Address(addr.Left(addr.Find(':'))), (WORD)addr.Mid(addr.Find(':') + 1).AsUnsigned())
+				.SetPDU(rrq.m_rasAddress[0]);
+		}
 		rrq.m_terminalType.IncludeOptionalField(H225_EndpointType::e_terminal);
 		rrq.m_endpointVendor.m_vendor.m_t35CountryCode = 9;
 		const unsigned count = args.GetOptionString("spoof-count", "1").AsUnsigned();
@@ -1014,6 +1028,13 @@ static void SendSpoofedRAS(PArgList & args)
 		rrq.IncludeOptionalField(H225_RegistrationRequest::e_terminalAlias);
 		H323SetAliasAddresses(names, rrq.m_terminalAlias);
 		rrq.m_keepAlive = false;
+		if (!epid.IsEmpty()) {	// additive registration for this endpoint in a lightweight RRQ
+			rrq.IncludeOptionalField(H225_RegistrationRequest::e_endpointIdentifier);
+			rrq.m_endpointIdentifier = epid;
+			rrq.IncludeOptionalField(H225_RegistrationRequest::e_keepAlive);
+			rrq.m_keepAlive = true;
+			rrq.IncludeOptionalField(H225_RegistrationRequest::e_additiveRegistration);
+		}
 	} else if (kind == "IRR") {
 		ras.SetTag(H225_RasMessage::e_infoRequestResponse);
 		H225_InfoRequestResponse & irr = ras;
@@ -1174,6 +1195,8 @@ void GkTestEp::Main()
 		"-spoof-seq:"
 		"-spoof-nonstd:"
 		"-spoof-target:"
+		"-spoof-sigaddr:"
+		"-spoof-rasaddr:"
 		"-no-faststart."
 		"-h2351."
 		"-full-q931."

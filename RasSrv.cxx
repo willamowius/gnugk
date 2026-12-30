@@ -2519,6 +2519,9 @@ bool RegistrationRequestPDU::Process()
 				&& request.HasOptionalField(H225_RegistrationRequest::e_terminalAlias)
                 && (request.m_terminalAlias != ep->GetAliases())) {
 				// Authenticate the new registration
+				// only let the authenticators see the signaling address the endpoint is registered with
+				request.m_callSignalAddress.SetSize(1);
+				request.m_callSignalAddress[0] = ep->GetCallSignalAddress();
 				RRQAuthData authData;
 				authData.m_rejectReason = H225_RegistrationRejectReason::e_securityDenial;
 				if (!RasSrv->ValidatePDU(*this, authData)) {
@@ -2722,6 +2725,11 @@ bool RegistrationRequestPDU::Process()
         }
 	}
 
+	// only keep the signaling address we are going to register, so the authenticators check
+	// the address we use and not another one from the list (eg. AliasAuth)
+	request.m_callSignalAddress.SetSize(1);
+	request.m_callSignalAddress[0] = SignalAddr;
+
 	RRQAuthData authData;
 	authData.m_rejectReason = H225_RegistrationRejectReason::e_securityDenial;
 	if (!RasSrv->IsPassThroughRegistrant() && !RasSrv->ValidatePDU(*this, authData)) {
@@ -2856,8 +2864,6 @@ bool RegistrationRequestPDU::Process()
 			}
 		}
 	}
-	request.m_callSignalAddress.SetSize(1);
-	request.m_callSignalAddress[0] = SignalAddr;
 
 	if (RasSrv->IsPassThroughRegistrant() && !RasSrv->ValidateAdditivePDU(*this, authData)) {
  		return BuildRRJ(authData.m_rejectReason);

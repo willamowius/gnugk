@@ -4,7 +4,7 @@ import pytest
 
 from harness import topology
 from harness.calls import run_call
-from harness.endpoint import Endpoint
+from harness.endpoint import Endpoint, spoof_ras
 
 PUB1 = topology.HOST_IPS["pub1"]
 PUB2 = topology.HOST_IPS["pub2"]
@@ -148,6 +148,54 @@ def test_rrq_auth_conditions(start_gk, workdir, rule, registers):
     })
     result = alice.start(duration=1, timeout=5).wait()
     assert result["registered"] == registers, result
+
+
+@pytest.mark.parametrize("sigaddr,nat,registers", [
+    ([PUB2], 0, False),
+    ([PUB2, PUB1], 0, False),
+    ([PUB1, PUB2], 0, False),
+    ([PUB2, PUB1], 1, False),
+], ids=["own", "own-first", "own-last", "own-first-nat"])
+@pytest.mark.parametrize("rule", ["sigip:%s:1720" % PUB1, "sigaddr:.*ip = .* %s .*" % PUB1_HEX], ids=["sigip", "sigaddr"])
+def test_rrq_auth_address_list(start_gk, workdir, rule, sigaddr, nat, registers):
+    """a host can't use another host's alias by adding that host's address to its callSignalAddress list"""
+    gk = start_gk({
+        "Gatekeeper::Auth": {"AliasAuth": "required;RRQ"},
+        "RoutedMode": {"SupportNATedEndpoints": str(nat)},
+        "RasSrv::RRQAuth": {"alice": rule},
+    })
+    result = spoof_ras(workdir, "pub2", "RRQ", alias="alice", sigaddr=[ip + ":1720" for ip in sigaddr])
+    assert (result["reply"] == "registrationConfirm") == registers, result
+    assert ("alice" in gk.registrations()) == registers
+
+
+def test_rrq_auth_multihomed(start_gk, workdir):
+    """an endpoint with several signaling addresses registers, the rule has to name the one it sends the RRQ from"""
+    gk = start_gk({
+        "Gatekeeper::Auth": {"AliasAuth": "required;RRQ"},
+        "RoutedMode": {"SupportNATedEndpoints": "0"},
+        "RasSrv::RRQAuth": {"alice": "sigip:%s:1720" % PUB2},
+    })
+    result = spoof_ras(workdir, "pub2", "RRQ", alias="alice", sigaddr=["192.0.2.7:1720", PUB2 + ":1720"])
+    assert result["reply"] == "registrationConfirm", result
+    assert "alice" in gk.registrations()
+
+
+def test_rrq_auth_additive_address_list(start_gk, workdir):
+    """the same for aliases added with a lightweight RRQ"""
+    gk = start_gk({
+        "Gatekeeper::Auth": {"AliasAuth": "required;RRQ"},
+        "RoutedMode": {"SupportNATedEndpoints": "0"},
+        "RasSrv::RRQAuth": {"alice": "sigip:%s:1720" % PUB1, "bob": "allow", "bob2": "sigip:%s:1720" % PUB2},
+    })
+    assert spoof_ras(workdir, "pub2", "RRQ", alias="bob")["reply"] == "registrationConfirm"
+    epid = gk.ras_events("RCF")[-1][4]
+    both = [PUB2 + ":1720", PUB1 + ":1720"]
+    result = spoof_ras(workdir, "pub2", "RRQ", epid=epid, alias="alice", sigaddr=both, name="add-alice")
+    assert result["reply"] == "registrationReject" and result["rejectReason"] == "securityDenial", result
+    result = spoof_ras(workdir, "pub2", "RRQ", epid=epid, alias="bob2", sigaddr=both, name="add-bob2")
+    assert result["reply"] == "registrationConfirm", result
+    assert "alice" not in gk.registrations() and "bob2" in gk.registrations()
 
 
 def test_rrq_auth_alias_order_and_default(start_gk, workdir):
