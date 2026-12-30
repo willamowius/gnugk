@@ -1175,7 +1175,9 @@ bool RasServer::CloseListener(TCPListenSocket * socket)
 WORD RasServer::GetRequestSeqNum()
 {
 	PWaitAndSignal lock(seqNumMutex);
-	return ++requestSeqNum;
+	if (++requestSeqNum == 0)
+		++requestSeqNum;	// 0 is not a valid RequestSeqNum (1..65535)
+	return requestSeqNum;
 }
 
 GkInterface *RasServer::SelectDefaultInterface(unsigned version)

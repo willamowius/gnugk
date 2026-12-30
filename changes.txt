@@ -11,6 +11,7 @@ Changes from 5.18 to 5.19
   (default: /etc/ssh/ssh_host_mldsa44_ed25519_key, requires a libssh with ssh-mldsa44-ed25519 support,
   detected at runtime)
 - log the negotiated SSH key exchange and host key type and whether libssh supports post-quantum algorithms
+- BUGFIX(RasSrv.cxx) fix wrap-around of requestSeqNum
 - BUGFIX(GkClient.*,ProxyChannel.cxx) fix crash in child gatekeeper when a RTP session is reopened in a H.460.24 call
 - BUGFIX(GkClient.cxx) stop using H.460.23/.24 when [Endpoint] EnableH46023 is switched off by a reload or
   the parent doesn't support it any more
