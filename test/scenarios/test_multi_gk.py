@@ -165,3 +165,44 @@ def test_child_gatekeeper(start_gk, workdir, direction):
     else:
         assert parent.trace_count("ARQ Received from " + child_ip) >= 1, "the child didn't ask the parent"
         assert parent_cdrs[0]["caller_ip"] == child_ip, parent_cdrs
+
+
+@pytest.mark.parametrize("strategy", [7, 8], ids=["annex-a", "annex-b"])
+@pytest.mark.parametrize("mode", ["enabled", "disabled-by-reload"])
+def test_child_h46024_reopen_session(start_gk, workdir, mode, strategy):
+    """The caller's Setup asks for H.460.24 Annex A or B, the parent passes that on to the child, which proxies the
+    call. Both sides close their audio channel (empty capability set) and open the same RTP session again after
+    SocketCleanupTimeout: the child must not use the deleted sockets of the first channels. When
+    [Endpoint] EnableH46023 was switched off by a reload, the child must not use H.460.24 at all"""
+    parent = start_gk({"Gatekeeper::Main": {"Name": "ParentGK"},
+                       "RoutedMode": {"EnableH46023": "1", "H46023STUN": topology.GK_IP,
+                                      "AcceptUnregisteredCalls": "1"}})
+    child = start_gk(CHILD_CONFIG, {"Endpoint": {"EnableH46023": "1"}, "RoutedMode": {"SocketCleanupTimeout": "1"}},
+                     host="gk2", name="child")
+    assert parent.wait_registered("childgk"), "the child didn't register with the parent"
+    if mode == "disabled-by-reload":
+        with open(child.config_file) as f:
+            config = f.read()
+        with open(child.config_file, "w") as f:
+            f.write(config.replace("EnableH46023=1", "EnableH46023=0"))
+        child.reload()
+        deadline = time.time() + 10
+        while child.trace_count("Register with") < 2 and time.time() < deadline:
+            time.sleep(0.2)
+        assert child.trace_count("Register with") == 2, "the child didn't register again after the reload"
+    alice = Endpoint(workdir, "pub1", "alice", no_gk=True, faststart=False, pause_after=3, nat_instruct=strategy)
+    bob = Endpoint(workdir, "pub2", "bob,2001", gk="gk2", faststart=False, pause_after=3)
+    caller, callee = run_call(child, alice, "2001@" + topology.GK_IP, callee=bob, duration=11)
+    assert child.alive(), "the child gatekeeper crashed"
+    # only H.460.24 sockets are called "rtp", the normal ones "RTP"
+    h46024_sockets = child.trace_count("\trtp\tDelete socket")
+    if mode == "enabled":
+        assert h46024_sockets >= 1, "the child didn't use H.460.24 sockets, nothing was tested"
+    else:
+        assert h46024_sockets == 0, "the child still uses H.460.24"
+    # the endpoints count the reopened session from 0 again: 6 seconds after the pause, 3 before it
+    for side in (caller, callee):
+        assert side["connected"] and side["paused"], side
+        assert side["rtpReceived"] - side["rtpReceivedAtResume"] > 100, "no media after the pause: %s" % side
+    assert caller["endReason"] == "EndedByLocalUser", caller["endReason"]
+    assert child.number_of_calls() == 0

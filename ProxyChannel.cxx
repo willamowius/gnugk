@@ -16191,6 +16191,12 @@ RTPLogicalChannel::~RTPLogicalChannel()
             if (H46026RTPHandler::InstanceExists())
                 H46026RTPHandler::Instance()->RemoveOSSockets(GetRTPOSSocket(), GetRTCPOSSocket());
 #endif
+#ifdef HAS_H46023
+            // the GkClient must not keep a pointer to the sockets we are giving up
+            GkClient * gkClient = RasServer::Instance()->GetGkClient();
+            if (gkClient && (rtp || rtcp))
+                gkClient->H46023_RemoveSocketPair(m_callID, rtp ? rtp : rtcp);
+#endif
             if (used) {
                 // the sockets will be deleted by ProxyHandler,
                 // so we don't need to delete it here

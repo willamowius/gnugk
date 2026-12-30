@@ -22,7 +22,7 @@ class Endpoint:
                  answer_delay=None, listen_port=None, bandwidth=None, brq=None, add_aliases=None,
                  gateway=False, ipv6=False, gk="gk", h46019m=False, t120=False, h245_address=None,
                  t120_address=None, t120_ack=False, t120_connect=False, t120_encrypted=False, h46017=False, h46026=False, h235_media=False, user_input=None, user_input_mode=None, pause_after=None,
-                 q931_unsigned=None, q931_wrong_hash=None, call_id=None):
+                 q931_unsigned=None, q931_wrong_hash=None, call_id=None, nat_instruct=None):
         """password: register with MD5 tokens, or H.235.1 tokens with h2351 (also in the call Setup,
         or in all Q.931 messages with full_q931). md5_unsigned: RAS messages to send without MD5 token,
         eg. ["URQ", "DRQ"]. reject: refuse incoming calls, "busy" or "denied".
@@ -55,6 +55,7 @@ class Endpoint:
         q931_unsigned, q931_wrong_hash: with h2351, Q.931 messages (["Setup", "Connect"]) to send without token or
         signed with a wrong password
         call_id: caller: use this call identifier (32 hex digits) in the Setup
+        nat_instruct: caller: put a H.460.24 descriptor with this NATInstruct into the Setup (7: Annex A)
         """
         self.workdir = workdir
         self.host = host
@@ -91,6 +92,7 @@ class Endpoint:
         self.q931_unsigned = q931_unsigned
         self.q931_wrong_hash = q931_wrong_hash
         self.call_id = call_id
+        self.nat_instruct = nat_instruct
         number = next(_endpoint_numbers)
         self.listen_port = listen_port or SIGNAL_PORT_BASE + 2 * (number % SIGNAL_PORT_SLOTS)
         self.ras_port = 1719 if listen_port == 1720 else self.listen_port + 1
@@ -178,6 +180,8 @@ class Endpoint:
             args += ["--q931-wrong-hash", ",".join(self.q931_wrong_hash)]
         if self.call_id:
             args += ["--call-id", self.call_id]
+        if self.nat_instruct is not None:
+            args += ["--nat-instruct", str(self.nat_instruct)]
         if call:
             args += ["--call", call]
         if calls != 1:

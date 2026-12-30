@@ -1396,7 +1396,7 @@ void CallH46024Sockets::LoadAlternate(PString & cui, unsigned & muxID, H323Trans
 		((H46024Socket*)m_rtpSocket)->GetAlternateAddresses(m_rtp,cui,muxID);
 
 	if (m_rtcpSocket)
-		((H46024Socket*)m_rtcpSocket)->GetAlternateAddresses(m_rtp,cui,muxID);
+		((H46024Socket*)m_rtcpSocket)->GetAlternateAddresses(m_rtcp,cui,muxID);
 }
 #endif
 
@@ -1673,6 +1673,8 @@ void GkClient::OnReload()
 	if (m_enableH46023 && !Toolkit::Instance()->IsH46023Enabled()) {
 		PTRACE(1, "H46023\tWarning: H.460.23 enabled for parent/child, but global H.460.23 switch is OFF");
 	}
+	if (!m_enableH46023)
+		m_registeredH46023 = false;	// switched off by a config reload
 #endif
 
 #ifdef HAS_TLS
@@ -2369,6 +2371,12 @@ void GkClient::SendDRQ(const callptr & call)
 		(void)request.WaitForResponse(3000);
 	}
 	// ignore response
+
+#ifdef HAS_H46023
+	// the call is over, forget its NAT strategy and socket pairs
+	PWaitAndSignal m(m_strategyMutex);
+	m_natstrategy.erase(call->GetCallIdentifier());
+#endif
 }
 
 void GkClient::SendURQ()
@@ -2805,6 +2813,13 @@ void GkClient::OnRCF(RasMsg *ras)
 		if (m_useAdditiveRegistration)
 			RegistrationTable::Instance()->UpdateTable();
 
+#ifdef HAS_H46023
+		// the (new) parent may not support H.460.23 any more
+		if (!rcf.HasOptionalField(H225_RegistrationConfirm::e_featureSet)
+			|| !H460_FeatureSet(rcf.m_featureSet).HasFeature(23))
+			m_registeredH46023 = false;
+#endif
+
 #if (__cplusplus >= 201703L) // C++17
 		for_each(m_handlers, m_handlers + 4, bind(std::mem_fn(&RasServer::RegisterHandler), m_rasSrv, std::placeholders::_1));
 #else
@@ -2958,6 +2973,9 @@ void GkClient::H46023_SetNATStategy(const H225_CallIdentifier & id, unsigned nat
 
 CallRec::NatStrategy GkClient::H46023_GetNATStategy(const H225_CallIdentifier & id)
 {
+	if (!m_registeredH46023)
+		return CallRec::e_natUnknown;	// may have been switched off during the call
+
 	PWaitAndSignal m(m_strategyMutex);
 
 	GkNATSocketMap::const_iterator i = m_natstrategy.find(id);
@@ -2971,6 +2989,23 @@ void GkClient::H46023_SetSocketPair(const H225_CallIdentifier & id, WORD session
 	GkNATSocketMap::iterator i = m_natstrategy.find(id);
 	if (i != m_natstrategy.end()) {
 		i->second.push_back(CallH46024Sockets(sessionID,rtp,rtcp));
+	}
+}
+
+void GkClient::H46023_RemoveSocketPair(const H225_CallIdentifier & id, const UDPProxySocket * socket)
+{
+	PWaitAndSignal m(m_strategyMutex);
+
+	GkNATSocketMap::iterator i = m_natstrategy.find(id);
+	if (i != m_natstrategy.end()) {
+		std::list<CallH46024Sockets>::iterator k = i->second.begin();
+		while (k != i->second.end()) {
+			if (k->HasSocket(socket)) {
+				i->second.erase(k);
+				break;
+			}
+			++k;
+		}
 	}
 }
 

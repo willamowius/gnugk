@@ -17,6 +17,9 @@
 #include <h323pdu.h>
 #include <gkclient.h>
 #include <h235auth.h>
+#ifdef H323_H460
+#include <h460/h4601.h>
+#endif
 #include <math.h>
 #include <set>
 #include <vector>
@@ -279,6 +282,7 @@ static PString connectDisplay;
 static PString announcedH245Address;
 
 static PBYTEArray forcedCallID;	// --call-id
+static int natInstruct = -1;	// --nat-instruct
 
 class TestConnection : public H323Connection
 {
@@ -286,7 +290,7 @@ class TestConnection : public H323Connection
 public:
 	TestConnection(H323EndPoint & ep, unsigned callReference) : H323Connection(ep, callReference) { }
 
-	// caller: use the call identifier given with --call-id
+	// caller: use the call identifier given with --call-id and the H.460.24 strategy given with --nat-instruct
 	virtual PBoolean OnSendSignalSetup(H323SignalPDU & pdu)
 	{
 		if (forcedCallID.GetSize() == 16) {
@@ -295,6 +299,17 @@ public:
 			setup.m_callIdentifier.m_guid.SetValue(forcedCallID);
 			PTRACE(1, "GKTESTEP\tSending the Setup with call identifier " << setup.m_callIdentifier.m_guid);
 		}
+#ifdef H323_H460
+		if (natInstruct >= 0) {
+			H225_Setup_UUIE & setup = pdu.m_h323_uu_pdu.m_h323_message_body;
+			setup.IncludeOptionalField(H225_Setup_UUIE::e_supportedFeatures);
+			H460_FeatureStd h46024(24);
+			h46024.Add(8, H460_FeatureContent((unsigned)natInstruct, 8));	// NATInstruct
+			const PINDEX size = setup.m_supportedFeatures.GetSize();
+			setup.m_supportedFeatures.SetSize(size + 1);
+			setup.m_supportedFeatures[size] = h46024;
+		}
+#endif
 		return H323Connection::OnSendSignalSetup(pdu);
 	}
 
@@ -1204,6 +1219,7 @@ void GkTestEp::Main()
 		"-q931-unsigned:"
 		"-q931-wrong-hash:"
 		"-call-id:"
+		"-nat-instruct:"
 		"-reject:"
 		"-hangup-after:"
 		"-answer-delay:"
@@ -1243,6 +1259,7 @@ void GkTestEp::Main()
 			"  --q931-unsigned list    with --h2351: send these Q.931 messages without token (Setup,Connect)\n"
 			"  --q931-wrong-hash list  with --h2351: sign these Q.931 messages with a wrong password (Setup,Connect)\n"
 			"  --call-id id         caller: use this call identifier (32 hex digits) in the Setup\n"
+			"  --nat-instruct n     caller: put a H.460.24 NATInstruct into the Setup (7 = Annex A, 8 = Annex B)\n"
 			"  --md5-unsigned list  send these RAS messages without MD5 token (RRQ,URQ,ARQ,BRQ,DRQ,IRR)\n"
 			"  --h46018             use H.460.18/.19 NAT traversal\n"
 			"  --h46019m            with --h46018: use H.460.19 RTP multiplexing (receive and send)\n"
@@ -1341,6 +1358,8 @@ void GkTestEp::Main()
 		SetTerminationValue(2);
 		return;
 	}
+	if (args.HasOption("nat-instruct"))
+		natInstruct = args.GetOptionString("nat-instruct").AsInteger();
 	ep->DisableFastStart(args.HasOption("no-faststart"));
 	ep->DisableH245Tunneling(args.HasOption("no-tunneling"));
 	ep->SetSilenceDetectionMode(H323AudioCodec::NoSilenceDetection);

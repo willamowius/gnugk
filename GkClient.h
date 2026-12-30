@@ -66,6 +66,7 @@ public:
 
 	unsigned GetNatStrategy() const { return m_natStrategy; }
 	unsigned GetSessionID() const { return m_sessionID; }
+	bool HasSocket(const UDPProxySocket * socket) const { return socket == m_rtpSocket || socket == m_rtcpSocket; }
 	void SetAlternate(PString cui, unsigned muxID, H323TransportAddress m_rtp, H323TransportAddress m_rtcp);
 	void SetAlternate(const H46024B_AlternateAddress & alternate);
 	void LoadAlternate(PString & cui, unsigned & muxID, H323TransportAddress & m_rtp, H323TransportAddress & m_rtcp);
@@ -336,6 +337,8 @@ public:
 	CallRec::NatStrategy H46023_GetNATStategy(const H225_CallIdentifier & id);
 	// Set the socketPair
 	void H46023_SetSocketPair(const H225_CallIdentifier & id, WORD sessionID, UDPProxySocket * rtp, UDPProxySocket * rtcp);
+	// Remove the socketPair when the logical channel gives its sockets up
+	void H46023_RemoveSocketPair(const H225_CallIdentifier & id, const UDPProxySocket * socket);
 	// Set Alternates (Annex A)
 	void H46023_SetAlternates(const H225_CallIdentifier & id, WORD session, PString cui,
 							unsigned muxID, H323TransportAddress m_rtp, H323TransportAddress m_rtcp);
