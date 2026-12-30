@@ -11,6 +11,7 @@ Changes from 5.18 to 5.19
   (default: /etc/ssh/ssh_host_mldsa44_ed25519_key, requires a libssh with ssh-mldsa44-ed25519 support,
   detected at runtime)
 - log the negotiated SSH key exchange and host key type and whether libssh supports post-quantum algorithms
+- BUGFIX(ProxyChannel.*) remove closed RTP sockets from the H.460.19/.26 sessions
 - BUGFIX(RasSrv.cxx) fix callSignalAddress check in AliasAuth/SQLAliasAuth/LDAPAliasAuth
 - BUGFIX(Toolkit.cxx) fix detecting default route on Linux for multi-homed gatekeepers
 - BUGFIX(gktimer.*) find H.460.19 keep-alive timers faster

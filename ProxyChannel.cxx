@@ -14048,6 +14048,29 @@ void MultiplexedRTPHandler::RemoveChannel(PINDEX callno, WORD session)
 	DumpChannels(" RemoveChannel() by session ID done ");
 }
 
+// forget the OS sockets of a logical channel that is about to close them,
+// the OS will assign the same descriptors to the next sockets it opens
+void MultiplexedRTPHandler::RemoveOSSockets(int osRTPSocket, int osRTCPSocket)
+{
+	WriteLock lock(m_listLock);
+	for (list<H46019Session>::iterator iter = m_h46019channels.begin();
+			iter != m_h46019channels.end() ; ++iter) {
+		if (osRTPSocket != INVALID_OSSOCKET) {
+			if (iter->m_osSocketToA == osRTPSocket)
+				iter->m_osSocketToA = INVALID_OSSOCKET;
+			if (iter->m_osSocketToB == osRTPSocket)
+				iter->m_osSocketToB = INVALID_OSSOCKET;
+		}
+		if (osRTCPSocket != INVALID_OSSOCKET) {
+			if (iter->m_osSocketToA_RTCP == osRTCPSocket)
+				iter->m_osSocketToA_RTCP = INVALID_OSSOCKET;
+			if (iter->m_osSocketToB_RTCP == osRTCPSocket)
+				iter->m_osSocketToB_RTCP = INVALID_OSSOCKET;
+		}
+	}
+	DumpChannels(" RemoveOSSockets() done ");
+}
+
 #ifdef HAS_H235_MEDIA
 void MultiplexedRTPHandler::RemoveChannel(PINDEX callno, RTPLogicalChannel * rtplc)
 {
@@ -14424,6 +14447,23 @@ void H46026RTPHandler::RemoveChannels(PINDEX callno)
 		}
 	}
 	DumpChannels(" RemoveChannels() done ");
+}
+
+// remove the sessions of a logical channel that is about to close its OS sockets,
+// the OS will assign the same descriptors to the next sockets it opens
+void H46026RTPHandler::RemoveOSSockets(int osRTPSocket, int osRTCPSocket)
+{
+	WriteLock lock(m_listLock);
+	for (list<H46026Session>::iterator iter = m_h46026channels.begin();
+			iter != m_h46026channels.end() ; /* nothing */ ) {
+		if ((osRTPSocket != INVALID_OSSOCKET && iter->m_osRTPSocket == osRTPSocket)
+			|| (osRTCPSocket != INVALID_OSSOCKET && iter->m_osRTCPSocket == osRTCPSocket)) {
+			m_h46026channels.erase(iter++);
+		} else {
+			++iter;
+		}
+	}
+	DumpChannels(" RemoveOSSockets() done ");
 }
 
 void H46026RTPHandler::DumpChannels(const PString & msg) const
@@ -16141,6 +16181,16 @@ RTPLogicalChannel::~RTPLogicalChannel()
 	} else {
         // skip object cleanup on system shutdown, may have already been deleted by ProxyHandler d'tor (race condition)
         if (!IsGatekeeperShutdown()) {
+            // the session tables keep copies of our OS sockets: remove them before the sockets get closed,
+            // otherwise the OS assigns the same descriptors to the next connections and media would be sent there
+#ifdef HAS_H46018
+            if (GkConfig()->GetBoolean(ProxySection, "RTPMultiplexing", false))
+                MultiplexedRTPHandler::Instance()->RemoveOSSockets(GetRTPOSSocket(), GetRTCPOSSocket());
+#endif
+#ifdef HAS_H46026
+            if (H46026RTPHandler::InstanceExists())
+                H46026RTPHandler::Instance()->RemoveOSSockets(GetRTPOSSocket(), GetRTCPOSSocket());
+#endif
             if (used) {
                 // the sockets will be deleted by ProxyHandler,
                 // so we don't need to delete it here

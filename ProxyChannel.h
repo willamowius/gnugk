@@ -858,6 +858,7 @@ public:
 	virtual H46019Session GetChannel(PINDEX callno, WORD session) const;
 	virtual H46019Session GetChannelSwapped(PINDEX callno, WORD session, void * openedBy) const;
 	virtual void RemoveChannels(PINDEX callno);
+	virtual void RemoveOSSockets(int osRTPSocket, int osRTCPSocket);	// call before the sockets get closed
 	virtual void RemoveChannel(PINDEX callno, WORD session);
 #ifdef HAS_H235_MEDIA
 	virtual void RemoveChannel(PINDEX callno, RTPLogicalChannel * rtplc);
@@ -937,6 +938,7 @@ public:
 	virtual void UpdateChannelRTP(PINDEX callno, WORD session, IPAndPortAddress toRTP);
 	virtual void UpdateChannelRTCP(PINDEX callno, WORD session, IPAndPortAddress toRTCP);
 	virtual void RemoveChannels(PINDEX callno);	// pass by value in case call gets removed
+	virtual void RemoveOSSockets(int osRTPSocket, int osRTCPSocket);	// call before the sockets get closed
 	H46026Session FindSession(PINDEX callno, WORD session) const;
 #ifdef HAS_H235_MEDIA
 	virtual void UpdateChannelEncryptingLC(PINDEX callno, WORD session, RTPLogicalChannel * lc);
