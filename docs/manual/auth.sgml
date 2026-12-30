@@ -469,17 +469,21 @@ Specify the action on RRQ reception (confirm or deny) for <tt/AliasAuth/ module.
 The first alias (this will mostly be an H323ID) of the endpoint to
 register is looked up in this section. If a parameter is found the value will
 apply as a rule. A rule consists of conditions separated by "&".
-A registration is accepted when all conditions apply.
+A registration is accepted when all conditions apply to the signaling address
+the endpoint registers with.
+Alternatives can be separated by "|", the registration is accepted when at least one of them applies.
+"&" binds stronger than "|", so "a&amp;b|c" means "(a and b) or c".
 If an endpoint is using H.460.18, the port in the authentication rule will be ignored.
 
 <descrip>
 <tag/Syntax:/
 <tscreen><verb>
-&lt;authrules&gt; :=  empty  |  &lt;authrule&gt; "&" &lt;authrules&gt;
+&lt;authrules&gt; :=  empty  |  &lt;alternative&gt;  |  &lt;alternative&gt; "|" &lt;authrules&gt;
 
+  &lt;alternative&gt; := &lt;authrule&gt;  |  &lt;authrule&gt; "&" &lt;alternative&gt;
   &lt;authrule&gt;  := &lt;authtype&gt; ":" &lt;authparams&gt;
   &lt;authtype&gt;  := "sigaddr" | "sigip"
-  &lt;autparams&gt; := [!&]*
+  &lt;authparams&gt; := [!&|]*
 </verb></tscreen>
 </descrip>
 
@@ -494,6 +498,7 @@ Example:
 <tscreen><verb>
 sigaddr:.*ipAddress .* ip = .* c0 a8 e2 a5 .*port = 1720.*
 </verb></tscreen>
+The regular expression can't contain "&" or "|", because they separate conditions and alternatives.
 
 <item><tt/sigip/ - specialized form of `<tt/sigaddr/'.
 Write the signaling IP address. If the port is omitted, 1720 is assumed.
@@ -521,6 +526,10 @@ cwhuang=sigip:10.0.1.10:1720
 gw1=sigaddr:.*ipAddress .* ip = .* 0a 00 01 .*port = 1720.*
 ; The endpoint with alias 'gw2' must register from [2a01:4f8:61:2243::2]:1720
 gw2=sigip:[2a01:4f8:61:2243::2]:1720
+; The endpoint with alias 'gw3' must register from 10.0.1.10:1720 or 10.0.1.11:1720
+gw3=sigip:10.0.1.10:1720|sigip:10.0.1.11:1720
+; The endpoint with alias 'gw4' must register from 10.0.1.0/24 and use port 1720
+gw4=sigaddr:.*ip = .* 0a 00 01 .*&amp;sigaddr:.*port = 1720.*
 </verb></tscreen>
 
 <sect1>Section &lsqb;SQLAliasAuth&rsqb;
