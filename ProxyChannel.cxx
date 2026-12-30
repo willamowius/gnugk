@@ -13935,7 +13935,6 @@ void MultiplexedRTPReader::ReadSocket(IPSocket * socket)
 
 MultiplexedRTPHandler::MultiplexedRTPHandler() : Singleton<MultiplexedRTPHandler>("MultiplexedRTPHandler")
 {
-	m_idCounter = 0;
     m_deleteDelay = WAIT_DELETE_AFTER_DISCONNECT; // wait 30 sec. before really deleting a deleted session
     m_inactivityCheck = GkConfig()->GetBoolean(ProxySection, "RTPInactivityCheck", false);
     m_inactivityTimeout = GkConfig()->GetInteger(ProxySection, "RTPInactivityTimeout", 300);    // 300 sec = 5 min
@@ -14238,11 +14237,20 @@ DWORD MultiplexedRTPHandler::GetMultiplexID(PINDEX callno, WORD session, void * 
 
 DWORD MultiplexedRTPHandler::GetNewMultiplexID()
 {
-	static const DWORD MAX_MULTIPLEX_ID = 2147483647;
-	if (m_idCounter >= MAX_MULTIPLEX_ID) {
-		m_idCounter = 0;
+	// use random IDs, so a 3rd party can't guess them to inject RTP
+	// must be unique for all calls, because HandlePacket() finds the session only by ID
+	static const DWORD MAX_MULTIPLEX_ID = 2147483647;	// high bit never set, so the ID can't look like a RTP version 2 header
+	ReadLock lock(m_listLock);
+	while (true) {
+		const DWORD id = PRandom::Number() & MAX_MULTIPLEX_ID;
+		bool valid = (id != INVALID_MULTIPLEX_ID);
+		for (list<H46019Session>::const_iterator iter = m_h46019channels.begin();
+				valid && iter != m_h46019channels.end() ; ++iter) {
+			valid = (iter->m_multiplexID_fromA != id && iter->m_multiplexID_fromB != id);
+		}
+		if (valid)
+			return id;
 	}
-	return m_idCounter = m_idCounter + 1;
 }
 
 bool MultiplexedRTPHandler::GetDetectedMediaIP(PINDEX callno, WORD sessionID, bool forCaller, /* out */ PIPSocket::Address & addr, WORD & port) const

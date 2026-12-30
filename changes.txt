@@ -1,5 +1,6 @@
 Changes from 5.18 to 5.19
 =========================
+- use random IDs for H.460.19 RTP multiplexing
 - new switch [RoutedMode] RestrictH245Sources= to only accept H.245 connections from the
   signaling IP or network (default off)
 - new switch [RasSrv::RRQFeatures] AcceptPreemption= to enable H.460 registration priority (default off)
