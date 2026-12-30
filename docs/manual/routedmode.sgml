@@ -48,6 +48,19 @@ for a call. Even when this option is disabled, if Proxy or ProxyForNAT
 takes effect, a H.245 channel is always routed through the gatekeeper
 for calls being proxied.
 
+<item><tt/RestrictH245Sources=IP/<newline>
+Default: <tt>n/a</tt><newline>
+<p>
+Only accept H.245 connections from the same IP where the call signaling goes to.
+When set to 'Net', connections from the whole class C network (/24 netmask) are accepted
+(or /64 netmask for IPv6).
+
+This setting protects against 3rd parties taking over the H.245 channel (and with it the media)
+of calls that don't use H.245 tunneling, but breaks valid calls where call signaling and H.245 come
+from different IPs, eg. when the call signaling is routed through another gatekeeper that doesn't route H.245.
+
+It doesn't apply to connections to the H.245 multiplexing port (<tt/EnableH245Multiplexing=1/).
+
 <item><tt/CallSignalPort=1721/<newline>
 Default: <tt/1720/<newline>
 <p>

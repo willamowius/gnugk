@@ -737,6 +737,7 @@ const char * KnownConfigEntries[][2] = {
 	{ "RoutedMode", "RequireH235HalfCallMedia" },
 #endif
 	{ "RoutedMode", "RerouteOnFacility" },
+	{ "RoutedMode", "RestrictH245Sources" },
 	{ "RoutedMode", "RtpHandlerNumber" },
 	{ "RoutedMode", "ScreenCallingPartyNumberIE" },
 	{ "RoutedMode", "ScreenDisplayIE" },

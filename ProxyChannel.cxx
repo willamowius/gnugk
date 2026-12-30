@@ -1067,6 +1067,7 @@ protected:
 #else
 	virtual PBoolean Accept(PSocket &);
 #endif
+	bool IsAllowedH245Source();
 
 private:
 	H245Socket();
@@ -12870,6 +12871,11 @@ PBoolean H245Socket::Accept(PSocket & socket)
 #endif
 {
 	bool result = TCPProxySocket::Accept(socket);
+	while (result && !IsAllowedH245Source()) {
+		PTRACE(2, "H245\tRejecting connection from " << GetName() << " due to RestrictH245Sources (CallID: " << GetCallIdentifierAsString() << ")");
+		Close();
+		result = TCPProxySocket::Accept(socket);	// keep waiting for the endpoint
+	}
 	if (result) {
 		Address addr;
 		WORD p;
@@ -12880,6 +12886,28 @@ PBoolean H245Socket::Accept(PSocket & socket)
 		result = H245Socket::ConnectRemote();
 	}
 	return result;
+}
+
+// check the connection we just accepted against the IP (or network) of our signaling channel, if RestrictH245Sources= is set
+bool H245Socket::IsAllowedH245Source()
+{
+	const PCaselessString restrictH245 = GkConfig()->GetString(RoutedSec, "RestrictH245Sources", "");
+	if (restrictH245.IsEmpty())
+		return true;
+
+	Address h245Addr, sigAddr;
+	WORD notused = 0;
+	GetPeerAddress(h245Addr, notused);
+	UnmapIPv4Address(h245Addr);
+
+	PWaitAndSignal lock(m_signalingSocketMutex);
+	if (!sigSocket)
+		return true;	// nothing to compare with, eg. H.245 multiplexing (call is looked up by the H.460.18 indication)
+	sigSocket->GetPeerAddress(sigAddr, notused);
+	UnmapIPv4Address(sigAddr);
+	if (restrictH245 == "Net" && h245Addr.GetVersion() == sigAddr.GetVersion())
+		return h245Addr << NetworkAddress(AsString(sigAddr) + (IsIPv4Address(sigAddr) ? "/24" : "/64"));
+	return h245Addr == sigAddr;
 }
 
 bool H245Socket::ConnectRemote()
