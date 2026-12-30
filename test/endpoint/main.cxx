@@ -1005,6 +1005,17 @@ static bool HexToBytes(const PString & hex, PBYTEArray & bytes)
 	return true;
 }
 
+// the assignedGatekeeper and alternateGatekeeper RAS addresses in a GCF or RCF
+template<class RAS> static void GetAssignedGKs(const RAS & confirm, PString & assignedGK, PStringArray & alternateGKs)
+{
+	if (confirm.HasOptionalField(RAS::e_assignedGatekeeper))
+		assignedGK = H323TransportAddress(confirm.m_assignedGatekeeper.m_rasAddress);
+	if (confirm.HasOptionalField(RAS::e_alternateGatekeeper)) {
+		for (PINDEX i = 0; i < confirm.m_alternateGatekeeper.GetSize(); ++i)
+			alternateGKs.AppendString(H323TransportAddress(confirm.m_alternateGatekeeper[i].m_rasAddress));
+	}
+}
+
 // --spoof: send a single RAS message with somebody else's endpoint identifier and write the gatekeeper's
 // answer as JSON: {"sent": "URQ", "reply": "unregistrationReject", "rejectReason": "notCurrentlyRegistered"},
 // reply is "none" if nothing came back within 2 seconds
@@ -1081,6 +1092,17 @@ static void SendSpoofedRAS(PArgList & args)
 		arq.m_answerCall = false;
 		arq.IncludeOptionalField(H225_AdmissionRequest::e_callIdentifier);
 		arq.m_callIdentifier.m_guid = OpalGloballyUniqueID();
+	} else if (kind == "GRQ") {
+		ras.SetTag(H225_RasMessage::e_gatekeeperRequest);
+		H225_GatekeeperRequest & grq = ras;
+		grq.m_requestSeqNum = seqNum;
+		grq.m_protocolIdentifier.SetValue("0.0.8.2250.0.7");
+		H323TransportAddress(localIP, localPort).SetPDU(grq.m_rasAddress);
+		grq.m_endpointType.IncludeOptionalField(H225_EndpointType::e_terminal);
+		grq.IncludeOptionalField(H225_GatekeeperRequest::e_endpointAlias);
+		H323SetAliasAddresses(aliases, grq.m_endpointAlias);
+		grq.IncludeOptionalField(H225_GatekeeperRequest::e_supportsAssignedGK);
+		grq.m_supportsAssignedGK = true;
 	} else if (kind == "RRQ") {
 		// a registration with --spoof-count aliases (default 1), to test array size limits
 		ras.SetTag(H225_RasMessage::e_registrationRequest);
@@ -1115,6 +1137,12 @@ static void SendSpoofedRAS(PArgList & args)
 		rrq.IncludeOptionalField(H225_RegistrationRequest::e_terminalAlias);
 		H323SetAliasAddresses(names, rrq.m_terminalAlias);
 		rrq.m_keepAlive = false;
+		if (args.HasOption("spoof-assignedgk")) {	// tell the gatekeeper which assigned gatekeeper we have
+			const PString addr = args.GetOptionString("spoof-assignedgk");
+			rrq.IncludeOptionalField(H225_RegistrationRequest::e_assignedGatekeeper);
+			H323TransportAddress(PIPSocket::Address(addr.Left(addr.Find(':'))), (WORD)addr.Mid(addr.Find(':') + 1).AsUnsigned())
+				.SetPDU(rrq.m_assignedGatekeeper.m_rasAddress);
+		}
 		if (!epid.IsEmpty()) {	// additive registration for this endpoint in a lightweight RRQ
 			rrq.IncludeOptionalField(H225_RegistrationRequest::e_endpointIdentifier);
 			rrq.m_endpointIdentifier = epid;
@@ -1167,12 +1195,13 @@ static void SendSpoofedRAS(PArgList & args)
 			return;
 		}
 	} else {
-		cerr << "--spoof must be URQ, DRQ, BRQ, ARQ, RRQ, IRR or LCF" << endl;
+		cerr << "--spoof must be URQ, DRQ, BRQ, ARQ, GRQ, RRQ, IRR or LCF" << endl;
 		PProcess::Current().SetTerminationValue(2);
 		return;
 	}
 
-	PString reply = "none", reason;
+	PString reply = "none", reason, assignedGK;
+	PStringArray alternateGKs;
 	PUDPSocket socket;
 	if (!socket.Listen(localIP, 1, localPort)) {
 		cerr << "Can't open UDP port " << localPort << " on " << localIP << endl;
@@ -1219,6 +1248,12 @@ static void SendSpoofedRAS(PArgList & args)
 			continue;
 		reply = answer.GetTagName();
 		switch (answer.GetTag()) {
+			case H225_RasMessage::e_gatekeeperConfirm:
+				GetAssignedGKs((const H225_GatekeeperConfirm &)answer, assignedGK, alternateGKs);
+				break;
+			case H225_RasMessage::e_registrationConfirm:
+				GetAssignedGKs((const H225_RegistrationConfirm &)answer, assignedGK, alternateGKs);
+				break;
 			case H225_RasMessage::e_unregistrationReject:
 				reason = ((const H225_UnregistrationReject &)answer).m_rejectReason.GetTagName();
 				break;
@@ -1247,7 +1282,11 @@ static void SendSpoofedRAS(PArgList & args)
 		return;
 	}
 	out_file << "{\"sent\": " << JSONString(kind.ToUpper()) << ", \"reply\": " << JSONString(reply)
-		<< ", \"rejectReason\": " << JSONString(reason) << "}\n";
+		<< ", \"rejectReason\": " << JSONString(reason) << ", \"assignedGK\": " << JSONString(assignedGK)
+		<< ", \"alternateGKs\": [";
+	for (PINDEX i = 0; i < alternateGKs.GetSize(); ++i)
+		out_file << (i ? ", " : "") << JSONString(alternateGKs[i]);
+	out_file << "]}\n";
 	out_file.Close();
 }
 
@@ -1284,6 +1323,7 @@ void GkTestEp::Main()
 		"-spoof-target:"
 		"-spoof-sigaddr:"
 		"-spoof-rasaddr:"
+		"-spoof-assignedgk:"
 		"-no-faststart."
 		"-h2351."
 		"-full-q931."
@@ -1356,7 +1396,7 @@ void GkTestEp::Main()
 			"                       or q931 (keypad IE in a Q.931 Information)\n"
 			"  --pause-after sec    send an empty capability set this long into the call (the other side closes\n"
 			"                       its channels), and the full one again 2 seconds later\n"
-			"  --spoof msg          no endpoint: send one RAS message (URQ, DRQ, BRQ, ARQ, RRQ or IRR) to the gatekeeper\n"
+			"  --spoof msg          no endpoint: send one RAS message (URQ, DRQ, BRQ, ARQ, GRQ, RRQ or IRR) to the gatekeeper\n"
 			"                       with the endpoint ID of --spoof-epid and report the reply; --spoof-callid and\n"
 			"                       --spoof-confid (32 hex digits) name the call, --spoof-count: aliases in an RRQ,\n"
 			"                       --spoof-dump file: also write the encoded message to file\n"

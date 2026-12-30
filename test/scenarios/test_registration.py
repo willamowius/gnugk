@@ -6,7 +6,7 @@ import pytest
 
 from harness import gnugk, topology
 
-from harness.endpoint import Endpoint
+from harness.endpoint import Endpoint, spoof_ras
 
 
 def test_duplicate_alias(start_gk, workdir):
@@ -120,3 +120,30 @@ def test_additive_registration_conflict(start_gk, workdir, add):
     rrj = [e for e in gk.ras_events("RRJ") if e[1] == topology.HOST_IPS["pub1"]]
     assert rrj and rrj[0][-1] == "invalidTerminalAliases", gk.ras_events("RRJ")
     assert "bob" in aliases
+
+
+# ---- assigned gatekeepers
+
+@pytest.mark.parametrize("kind", ["GRQ", "RRQ"])
+@pytest.mark.parametrize("rules", [
+    {"01234": "192.168.1.100:1719"},
+    {"01234": "192.168.1.100:1719", "0123": "192.168.1.101:1719", "^.*": "192.168.1.102:1719"},
+], ids=["one", "three"])
+def test_assigned_gatekeeper(start_gk, workdir, kind, rules):
+    """[RasSrv::AssignedGatekeeper] with one or three matching rules: the GCF / RCF names one of them as
+    assigned gatekeeper and only the others as alternates, GnuGk stays up"""
+    gk = start_gk({"RasSrv::AssignedGatekeeper": rules})
+    reply = spoof_ras(workdir, "pub1", kind, alias="0123456", assignedgk="192.168.1.100:1719" if kind == "RRQ" else None)
+    assert gk.alive(), "gnugk died"
+    assert reply["reply"] == {"GRQ": "gatekeeperConfirm", "RRQ": "registrationConfirm"}[kind], reply
+    # GnuGk doesn't keep the order of the rules in the config section
+    assert sorted([reply["assignedGK"]] + reply["alternateGKs"]) == sorted("ip$" + addr for addr in rules.values()), reply
+
+
+def test_assigned_gatekeeper_no_match(start_gk, workdir):
+    """[RasSrv::AssignedGatekeeper] without a matching rule: a GCF without assigned or alternate gatekeepers"""
+    gk = start_gk({"RasSrv::AssignedGatekeeper": {"01234": "192.168.1.100:1719"}})
+    reply = spoof_ras(workdir, "pub1", "GRQ", alias="99999")
+    assert gk.alive(), "gnugk died"
+    assert reply["reply"] == "gatekeeperConfirm", reply
+    assert reply["assignedGK"] == "" and reply["alternateGKs"] == [], reply

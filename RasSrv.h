@@ -234,11 +234,11 @@ public:
         ras.IncludeOptionalField(RAS::e_assignedGatekeeper);
 		ras.m_assignedGatekeeper = assignedGK[0];
 
-		if (assignedGK.GetSize() > 0) {
+		if (assignedGK.GetSize() > 1) {
 			ras.IncludeOptionalField(RAS::e_alternateGatekeeper);
-			for (PINDEX i = 0; i< assignedGK.GetSize(); i++) {
-			   ras.m_alternateGatekeeper.SetSize(i);
-			   ras.m_alternateGatekeeper[i-1] = assignedGK[i];
+			ras.m_alternateGatekeeper.SetSize(assignedGK.GetSize() - 1);
+			for (PINDEX i = 1; i < assignedGK.GetSize(); i++) {
+				ras.m_alternateGatekeeper[i-1] = assignedGK[i];
 			}
 		}
 
