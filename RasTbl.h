@@ -339,6 +339,8 @@ public:
 	H46019TraversalType GetTraversalRole() const { return m_traversalType; }
 	bool IsTraversalServer() const { return m_traversalType == TraversalServer; }
 	bool IsTraversalClient() const { return m_traversalType == TraversalClient; }
+	// traversal client that is called with a SCI (the role of a H.460.17 endpoint is only learned from its calls)
+	bool IsH46018Client() const { return IsTraversalClient() && !UsesH46017(); }
 
 	void SetUseTLS(bool val) { m_useTLS = val; }
 	bool UseTLS() const { return m_useTLS; }

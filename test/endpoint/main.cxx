@@ -284,6 +284,10 @@ static PString announcedH245Address;
 static PBYTEArray forcedCallID;	// --call-id
 static int natInstruct = -1;	// --nat-instruct
 
+// --answer-own-call: a hostile caller that answers its own call with this message (CallProceeding, Alerting or Connect)
+static PString answerOwnCall;
+static bool answerFrom2ndConnection = false;	// --answer-2nd-connection: pick up the own call like a H.460.18 callee
+
 class TestConnection : public H323Connection
 {
 	PCLASSINFO(TestConnection, H323Connection)
@@ -310,8 +314,51 @@ public:
 			setup.m_supportedFeatures[size] = h46024;
 		}
 #endif
+		if (!answerOwnCall.IsEmpty() && answerFrom2ndConnection)
+			PThread::Create(PCREATE_NOTIFIER(AnswerFrom2ndConnection), 0, PThread::AutoDeleteThread);
 		return H323Connection::OnSendSignalSetup(pdu);
 	}
+
+	// caller: with --answer-own-call answer the call ourselves as soon as the callee rings
+	virtual PBoolean OnReceivedAlerting(const H323SignalPDU & pdu)
+	{
+		if (!answerOwnCall.IsEmpty() && !answerFrom2ndConnection)
+			SendOwnAnswer(*signallingChannel);
+		return H323Connection::OnReceivedAlerting(pdu);
+	}
+
+	// the feature set names a feature, but not H.460.19
+	static void SetAnswerFeatures(H225_FeatureSet & featureSet)
+	{
+		featureSet.IncludeOptionalField(H225_FeatureSet::e_neededFeatures);
+		featureSet.m_neededFeatures.SetSize(1);
+		H225_GenericIdentifier & id = featureSet.m_neededFeatures[0].m_id;
+		id.SetTag(H225_GenericIdentifier::e_standard);
+		(PASN_Integer &)id = 26;
+	}
+
+	void SendOwnAnswer(H323Transport & transport)
+	{
+		H323SignalPDU answer;
+		if (answerOwnCall *= "CallProceeding") {
+			H225_CallProceeding_UUIE & body = answer.BuildCallProceeding(*this);
+			body.IncludeOptionalField(H225_CallProceeding_UUIE::e_featureSet);
+			SetAnswerFeatures(body.m_featureSet);
+		} else if (answerOwnCall *= "Alerting") {
+			H225_Alerting_UUIE & body = answer.BuildAlerting(*this);
+			body.IncludeOptionalField(H225_Alerting_UUIE::e_featureSet);
+			SetAnswerFeatures(body.m_featureSet);
+		} else {
+			H225_Connect_UUIE & body = answer.BuildConnect(*this);
+			body.IncludeOptionalField(H225_Connect_UUIE::e_featureSet);
+			SetAnswerFeatures(body.m_featureSet);
+		}
+		PTRACE(1, "GKTESTEP\tAnswering our own call with " << answerOwnCall);
+		answer.Write(transport);
+	}
+
+	// send the H.460.18 Facility for our own call on a new connection, then answer on it
+	PDECLARE_NOTIFIER(PThread, TestConnection, AnswerFrom2ndConnection);
 
 	virtual PBoolean OnSendCallProceeding(H323SignalPDU & pdu)
 	{
@@ -514,6 +561,31 @@ public:
 		WriteControlPDU(pdu);
 	}
 };
+
+void TestConnection::AnswerFrom2ndConnection(PThread &, INT)
+{
+	PThread::Sleep(500);	// let the gatekeeper process the Setup
+	H323TransportTCP transport(endpoint);
+	H323TransportSecurity noTLS;
+	transport.InitialiseSecurity(&noTLS);
+	if (!transport.SetRemoteAddress(GetSignallingChannel()->GetRemoteAddress()) || !transport.Connect()) {
+		PTRACE(1, "GKTESTEP\t2nd connection failed");
+		return;
+	}
+	H323SignalPDU facility;
+	facility.BuildFacility(*this, false, H225_FacilityReason::e_undefinedReason);
+	((H225_Facility_UUIE &)facility.m_h323_uu_pdu.m_h323_message_body).m_reason.SetTag(H225_FacilityReason::e_undefinedReason);
+	facility.Write(transport);
+	H323SignalPDU setup;
+	transport.SetReadTimeout(2000);
+	if (!setup.Read(transport)) {
+		PTRACE(1, "GKTESTEP\tNo Setup on the 2nd connection");
+		return;
+	}
+	PTRACE(1, "GKTESTEP\tReceived " << setup.GetQ931().GetMessageTypeName() << " on the 2nd connection");
+	SendOwnAnswer(transport);
+	PThread::Sleep(1000);
+}
 
 class TestEndPoint : public H323EndPoint
 {
@@ -1220,6 +1292,8 @@ void GkTestEp::Main()
 		"-q931-wrong-hash:"
 		"-call-id:"
 		"-nat-instruct:"
+		"-answer-own-call:"
+		"-answer-2nd-connection."
 		"-reject:"
 		"-hangup-after:"
 		"-answer-delay:"
@@ -1260,6 +1334,10 @@ void GkTestEp::Main()
 			"  --q931-wrong-hash list  with --h2351: sign these Q.931 messages with a wrong password (Setup,Connect)\n"
 			"  --call-id id         caller: use this call identifier (32 hex digits) in the Setup\n"
 			"  --nat-instruct n     caller: put a H.460.24 NATInstruct into the Setup (7 = Annex A, 8 = Annex B)\n"
+			"  --answer-own-call msg  hostile caller: when the callee rings, send this message (CallProceeding, Alerting\n"
+			"                       or Connect) for our own call, with a feature set that names H.460.26\n"
+			"  --answer-2nd-connection  with --answer-own-call: first pick up the own call with a H.460.18 Facility on\n"
+			"                       a 2nd connection and send the message there\n"
 			"  --md5-unsigned list  send these RAS messages without MD5 token (RRQ,URQ,ARQ,BRQ,DRQ,IRR)\n"
 			"  --h46018             use H.460.18/.19 NAT traversal\n"
 			"  --h46019m            with --h46018: use H.460.19 RTP multiplexing (receive and send)\n"
@@ -1360,6 +1438,8 @@ void GkTestEp::Main()
 	}
 	if (args.HasOption("nat-instruct"))
 		natInstruct = args.GetOptionString("nat-instruct").AsInteger();
+	answerOwnCall = args.GetOptionString("answer-own-call");
+	answerFrom2ndConnection = args.HasOption("answer-2nd-connection");
 	ep->DisableFastStart(args.HasOption("no-faststart"));
 	ep->DisableH245Tunneling(args.HasOption("no-tunneling"));
 	ep->SetSilenceDetectionMode(H323AudioCodec::NoSilenceDetection);

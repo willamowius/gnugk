@@ -7145,6 +7145,12 @@ void CallSignalSocket::OnCallProceeding(SignalingMsg * msg)
 		PTRACE(2, Type() << "\tError: CallProceeding message from " << Name() << " without associated call");
 		return;
 	}
+	if (m_call->GetCallSignalSocketCalling() == this) {
+		// only the called party may answer the call
+		PTRACE(2, Type() << "\tError: Ignoring CallProceeding from calling party " << GetName());
+		m_result = NoData;
+		return;
+	}
 	m_callerSocket = false;	// update for persistent H.460.17 sockets where this property can change
 
 #ifdef HAS_AVAYA_SUPPORT
@@ -7226,7 +7232,8 @@ void CallSignalSocket::OnCallProceeding(SignalingMsg * msg)
                         }
                     } else {
                         proxyhandler->SetTraversalRole(TraversalServer);
-                        if (m_call->GetCalledParty()) {
+                        // don't change the role of an endpoint that uses H.460.18, later calls need it for the SCI
+                        if (m_call->GetCalledParty() && !m_call->GetCalledParty()->IsH46018Client()) {
                             m_call->GetCalledParty()->SetTraversalRole(TraversalServer);
                         }
                     }
@@ -7371,6 +7378,12 @@ void CallSignalSocket::OnConnect(SignalingMsg *msg)
 	if (!m_call) {
 		// Connect without a preceding Setup: nothing to process, Dispatch() will send a ReleaseComplete
 		PTRACE(2, Type() << "\tError: Connect message from " << Name() << " without associated call");
+		return;
+	}
+	if (m_call->GetCallSignalSocketCalling() == this) {
+		// only the called party may answer the call
+		PTRACE(2, Type() << "\tError: Ignoring Connect from calling party " << GetName());
+		m_result = NoData;
 		return;
 	}
 	m_callerSocket = false;	// update for persistent H.460.17 sockets where this property can change
@@ -7696,7 +7709,8 @@ void CallSignalSocket::OnConnect(SignalingMsg *msg)
                         }
                     } else {
                         proxyhandler->SetTraversalRole(TraversalServer);
-                        if (m_call->GetCalledParty()) {
+                        // don't change the role of an endpoint that uses H.460.18, later calls need it for the SCI
+                        if (m_call->GetCalledParty() && !m_call->GetCalledParty()->IsH46018Client()) {
                             m_call->GetCalledParty()->SetTraversalRole(TraversalServer);
                         }
                     }
@@ -7750,7 +7764,7 @@ void CallSignalSocket::OnConnect(SignalingMsg *msg)
 					proxyhandler->SetRequestRTPMultiplexing(false);
 					proxyhandler->SetUsesH46026(true);
 				}
-				if (m_call->GetCalledParty()) {
+				if (m_call->GetCalledParty() && !m_call->GetCalledParty()->IsH46018Client()) {
 					m_call->GetCalledParty()->SetTraversalRole(None);
 					m_call->GetCalledParty()->SetUsesH46026(true);
 				}
@@ -7805,6 +7819,12 @@ void CallSignalSocket::OnAlerting(SignalingMsg* msg)
 {
 	if (!m_call)
 		return;
+	if (m_call->GetCallSignalSocketCalling() == this) {
+		// only the called party may answer the call
+		PTRACE(2, Type() << "\tError: Ignoring Alerting from calling party " << GetName());
+		m_result = NoData;
+		return;
+	}
 
 	m_call->SetAlertingTime(time(NULL));
 
@@ -7908,7 +7928,8 @@ void CallSignalSocket::OnAlerting(SignalingMsg* msg)
                         }
                     } else {
                         proxyhandler->SetTraversalRole(TraversalServer);
-                        if (m_call->GetCalledParty()) {
+                        // don't change the role of an endpoint that uses H.460.18, later calls need it for the SCI
+                        if (m_call->GetCalledParty() && !m_call->GetCalledParty()->IsH46018Client()) {
                             m_call->GetCalledParty()->SetTraversalRole(TraversalServer);
                         }
                     }

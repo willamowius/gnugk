@@ -2,6 +2,7 @@
 somebody else's endpoint or call."""
 
 import random
+import re
 import socket
 import struct
 import time
@@ -280,3 +281,52 @@ def test_spoofed_ras_unknown_endpoint(start_gk, workdir):
         assert reply["reply"] in ("none", "unregistrationReject", "disengageReject", "bandwidthReject",
                                   "admissionReject"), (kind, reply)
     check_still_working(gk, workdir, "after")
+
+
+# ---- a caller that answers its own call
+
+def h46018_role(gk):
+    """how PrintAllRegistrationsVerbose shows the callee's NAT traversal, eg. "(H.460.18)" """
+    reply = gk.command("PrintAllRegistrationsVerbose", "Number of Endpoints:")
+    entry = reply[reply.index("callee:h323_ID"):]
+    match = re.search(r"\(H\.460[^)]*\)", entry)
+    return match.group(0) if match else None
+
+
+@pytest.mark.parametrize("h46026", ["0", "1"], ids=["h46026off", "h46026on"])
+@pytest.mark.parametrize("message,second_connection", [("CallProceeding", False), ("Alerting", False), ("Connect", False),
+                                                       ("Connect", True)],
+                         ids=["CallProceeding", "Alerting", "Connect", "Connect-2nd-connection"])
+def test_caller_answers_own_call(start_gk, workdir, message, second_connection, h46026):
+    """an unregistered caller answers its own call to a H.460.18 endpoint, on its signaling connection or on a 2nd
+    one where it picked up the call in place of the callee: the callee stays registered as H.460.18 endpoint, the
+    next call reaches it, and the attacker's call isn't connected by a message from the calling side"""
+    gk = start_gk(gnugk.h46018_config(), {"RoutedMode": {"AcceptUnregisteredCalls": "1", "EnableH46026": h46026}})
+    gk.require("h46018")
+    callee = Endpoint(workdir, "pub2", "callee", h46018=True, faststart=False, answer_delay=3).start(duration=40, calls=3)
+    # the attacker is faster than the callee
+    rule = ["OUTPUT", "-p", "tcp", "--dport", "1720", "-j", "REJECT", "--reject-with", "tcp-reset"]
+    try:
+        assert gk.wait_registered("callee")
+        assert h46018_role(gk) == "(H.460.18)"
+        if second_connection:
+            topology.in_ns("pub2", "iptables", "-A", *rule)
+        try:
+            attacker = Endpoint(workdir, ATTACKER, "attacker", no_gk=True, faststart=False, answer_own_call=message,
+                                answer_2nd_connection=second_connection)
+            attacker.start(call="callee@" + GK, duration=1, timeout=2).wait()
+        finally:
+            if second_connection:
+                topology.in_ns("pub2", "iptables", "-D", *rule)
+        with open(attacker.trace_file, errors="replace") as f:
+            assert "Answering our own call" in f.read(), "the attacker didn't get to send its " + message
+        assert gk.wait_no_calls()
+        role = h46018_role(gk)
+        caller, _ = run_call(gk, Endpoint(workdir, "pub1", "caller", faststart=False), "callee", duration=1)
+    finally:
+        callee.kill()
+    assert role == "(H.460.18)", "the callee isn't a H.460.18 endpoint any more"
+    assert caller["connected"], caller["endReason"]
+    if not second_connection:
+        # only the 2nd call was answered by the callee
+        assert [cdr["caller_ip"] for cdr in gk.cdrs() if cdr["duration"] != "0"] == [topology.HOST_IPS["pub1"]], gk.cdrs()
