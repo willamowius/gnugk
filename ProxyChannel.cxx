@@ -11768,13 +11768,10 @@ void CallSignalSocket::DispatchNextRoute()
 	if (m_call)
 		m_call->SetSocket(NULL, NULL);
 
-	if (m_movedToNATHandler || HasH245Sockets(this)) {
-		// the handler thread may be using this socket right now: CreateRemote() has put it in the handler
-		// of a NAT socket or it is used through the H.245 sockets
-		GetHandler()->Remove(this);	// will delete socket in CleanUp()
-		return;
-	}
-	delete this; // oh!
+	// don't delete the socket here: PerformConnecting() calls us from the handler thread for a socket that is
+	// still in the handler's list (H.460.17 or GnuGk NAT socket), CreateRemote() may have put it in the handler
+	// of a NAT socket or it is used through the H.245 sockets
+	GetHandler()->Remove(this);	// unlinks the socket, CleanUp() deletes it (and unregisters a H.460.17 endpoint)
 }
 
 bool CallSignalSocket::SendTunneledH245(const PPER_Stream & strm)

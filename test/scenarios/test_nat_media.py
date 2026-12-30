@@ -111,6 +111,22 @@ def test_h46017(start_gk, workdir, capture, direction):
     check_h46017_replies(gk)
 
 
+def test_h46017_failover_all_routes_dead(start_gk, workdir):
+    """ActivateFailover=1, a H.460.17 endpoint calls a prefix with two gateways that both refuse the connection:
+    the call fails, GnuGk doesn't use the caller's socket after the failed failover (it crashed) and the next call works"""
+    dead = topology.HOST_IPS["pub2"]
+    gk = start_gk({"RoutedMode": {"EnableH46017": "1", "EnableH46018": "1", "ActivateFailover": "1"},
+                   "RasSrv::PermanentEndpoints": {dead + ":1750": "gwa;9", dead + ":1760": "gwb;9"}})
+    gk.require("h46017")
+    caller, _ = run_call(gk, Endpoint(workdir, "pub1", "caller", h46017=True, faststart=False), "9123", duration=2)
+    assert caller["registered"] and caller["callAttempted"] and not caller["connected"], caller
+    time.sleep(6)	# the socket is deleted after SocketCleanupTimeout
+    assert gk.alive(), "GnuGk crashed after the failed failover"
+    caller, callee = run_call(gk, Endpoint(workdir, "pub1", "caller2", faststart=False), "callee",
+                              callee=Endpoint(workdir, "pub2", "callee", faststart=False), duration=2)
+    assert caller["connected"] and callee["connected"], (caller, callee)
+
+
 @pytest.mark.parametrize("direction", ["h46017-calls", "h46018-calls"])
 def test_h46017_h46018(start_gk, workdir, direction):
     """an H.460.17 endpoint behind nat1 and an H.460.18/.19 endpoint behind nat2 call each other (both ways): both

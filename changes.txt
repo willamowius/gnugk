@@ -17,6 +17,7 @@ Changes from 5.18 to 5.19
 - BUGFIX(gk.cxx) set the supplementary groups of the new user when switching user with -u
 - BUGFIX(RasSrv.cxx) fix matching keep-alive RRQs and URQs without endpoint identifier
 - BUGFIX(GkClient.h) fix sending CAT or MD5 tokens from child gatekeeper to parent
+- BUGFIX(ProxyChannel.cxx) fix use-after-free when failover fails for a call from a H.460.17 or GnuGk NAT socket
 - BUGFIX(ProxyChannel.cxx) fix closing H.460.17 socket
 - BUGFIX(ProxyChannel.cxx) don't let the T.120 proxy connect to the gatekeeper's own T.120 listeners
 - BUGFIX(ProxyChannel.cxx) fix dead lock between the multiplexed RTP inactivity check and accounting
