@@ -348,9 +348,13 @@ The received H323ID in the GRQ is checked to see if it has a prefix
 for an assigned gatekeeper or the IP is in a range of an assigned
 gatekeeper.
 The endpoint is then advised in the GCF to register with that gatekeeper.
-You may have multiple gatekeepers for a specific prefix.  The first
-is assigned as the primary and others are then the alternates.
+If multiple rules match an endpoint, one of the gatekeepers is assigned as the
+primary and the others are then the alternates.
 (requires H.323v6)
+<p>
+<bf>NOTE:</bf> The order of the rules in this section is not preserved, so you can't
+control which of the matching gatekeepers becomes the primary. If the order is important, use
+<ref id="assignedgatekeeperssql" name="[AssignedGatekeepers::SQL]"> with an ORDER BY in the query.
 
 <descrip>
 <tag/Examples:/
@@ -369,6 +373,7 @@ is assigned as the primary and others are then the alternates.
 
 
 <sect1>Section &lsqb;AssignedGatekeepers::SQL&rsqb;
+<label id="assignedgatekeeperssql">
 <p>
 This section allows <htmlurl url="https://www.gnugk.org/" name="GnuGk"> to read the assigned gatekeepers from a database.
 
@@ -392,6 +397,9 @@ Sample query string:
 <tscreen><verb>
 SELECT assignedgatekeeper FROM users WHERE alias = '%u' AND active
 </verb></tscreen>
+<p>
+If the query returns multiple rows, the first one is assigned as the primary gatekeeper
+and the others are then the alternates. Use ORDER BY to define the order.
 
 </itemize>
 
