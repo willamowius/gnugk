@@ -71,8 +71,7 @@ def test_registration_expiry(start_gk, workdir, poll, low, high):
             time.sleep(1)
         expired_after = time.time() - start
     finally:
-        ep.resume()
-        ep.kill()
+        ep.kill()	# still paused: after a resume it could register again before the check below
     assert "alice" not in gk.registrations(), "registration didn't expire"
     assert low <= expired_after <= high, "expired after %.0f seconds" % expired_after
     irqs = gk.trace_count("infoRequest {")

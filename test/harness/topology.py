@@ -23,7 +23,10 @@ import os
 import shutil
 import subprocess
 
-PREFIX = "gkt-"
+# with pytest-xdist (test/run.sh -n 8) every worker process builds its own copy of the network: gkt-gw0-gk, ...
+# (the namespaces don't see each other, so all copies use the same addresses and ports)
+WORKER = os.environ.get("PYTEST_XDIST_WORKER", "")
+PREFIX = "gkt-" + (WORKER + "-" if WORKER else "")
 BRIDGE_NS = PREFIX + "core"
 
 GK_IP = "10.99.0.1"

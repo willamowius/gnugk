@@ -1,6 +1,7 @@
 """Gatekeeper administration: config reload, status port commands, call reroute."""
 
 import glob
+import os
 import re
 import time
 
@@ -12,16 +13,18 @@ from harness.gnugk import StatusSession, entry_with_one_byte_spelling, status_pa
 from harness.endpoint import Endpoint
 
 
-def gnugk_temp_dirs():
-    return set(glob.glob("/tmp/gnugk-*"))
+def gnugk_temp_dirs(gk):
+    """the private temp directories of this GnuGk: they hold a link to its config file (other GnuGks may run
+    at the same time, eg. those of other pytest-xdist workers)"""
+    return {os.path.dirname(link) for link in glob.glob("/tmp/gnugk-*/gnugk.ini-*")
+            if os.path.realpath(link) == os.path.realpath(gk.config_file)}
 
 
 def test_reload_during_call(start_gk, workdir):
     """a config reload doesn't disturb an active call, the new config applies and the old private
     temp directory is removed"""
-    others = gnugk_temp_dirs()
     gk = start_gk()
-    temp_before = gnugk_temp_dirs() - others
+    temp_before = gnugk_temp_dirs(gk)
     assert len(temp_before) == 1, "expected one private temp directory: %s" % temp_before
     callee = Endpoint(workdir, "pub2", "callee").start(duration=40)
     caller = Endpoint(workdir, "pub1", "caller")
@@ -45,9 +48,10 @@ def test_reload_during_call(start_gk, workdir):
         assert side["rtpReceived"] >= 0.8 * other["rtpSent"] > 300, (side, other)
     cdrs = gk.cdrs()
     assert len(cdrs) == 1 and cdrs[0]["cause"] == "16", cdrs
-    temp_after = gnugk_temp_dirs() - others
+    temp_after = gnugk_temp_dirs(gk)
     assert len(temp_after) == 1 and temp_after != temp_before, \
         "the reload should replace the temp directory: before %s after %s" % (temp_before, temp_after)
+    assert not any(os.path.exists(d) for d in temp_before), "old temp directory not removed: %s" % temp_before
 
 
 def disconnect_via_status_port(gk, workdir):

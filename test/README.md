@@ -54,6 +54,7 @@ CDR with the right duration and cause, no call was left over and both endpoints 
 ## Requirements
 
 - Linux, run as **root** (the tests create network namespaces and iptables NAT rules)
+- optional: `pytest-xdist` for parallel runs
 - `ip` (iproute2), `iptables`, `tcpdump` (optional, for pcaps), Python 3 with `pytest`
 - a C++ toolchain and the usual PTLib build dependencies (bison, flex, OpenSSL headers)
 - for `test_tls.py`: the `openssl` command (makes the certificates)
@@ -97,7 +98,8 @@ make optnoshared
 ## Run
 
 ```bash
-test/run.sh                          # everything, about 35 minutes
+test/run.sh                          # everything, one test at a time (more than an hour)
+test/run.sh -n 16                    # everything, 16 tests in parallel (5 to 6 minutes on 2 CPU cores)
 test/run.sh -k "h46018 and md5"      # a subset
 test/run.sh -k h2351                 # all H.235.1 tests
 test/run.sh -x -k plain-noauth       # stop at the first failure
@@ -105,6 +107,18 @@ test/run.sh --collect-only -q        # list all tests with what they check (work
 test/run.sh -v --describe -k md5     # run, with what each test checks below its result
 test/run.sh --collect-only -q -k md5 # list the tests a -k expression selects
 ```
+
+### Parallel runs
+
+`-n <workers>` needs [pytest-xdist](https://pypi.org/project/pytest-xdist/) (`pip install pytest-xdist` or
+`apt install python3-pytest-xdist`), everything else works without it. The tests mostly wait, so many more
+workers than CPU cores make sense. Every worker has its own copy of the test network (namespaces `gkt-gw0-gk`,
+`gkt-gw1-gk`, ...), with the same addresses and ports in each. The longest tests start first.
+
+- `-n` works with all other options, eg. `test/run.sh -n 16 -k h46018`.
+- Only one run at a time: a second run removes the namespaces of the first.
+- When a test only fails in a parallel run, run it alone, then try fewer workers: with too many the machine is
+  overloaded and tests that measure times fail.
 
 To test another GnuGk binary (eg. an older version, to see whether a failure is a regression):
 
@@ -192,7 +206,7 @@ reports XPASS as a failure, then remove the marker. Currently:
 
 ## Network
 
-Every host runs in its own network namespace (prefix `gkt-`):
+Every host runs in its own network namespace (prefix `gkt-`, in parallel runs `gkt-gw<n>-`):
 
 ```
 gk     10.99.0.1  --+

@@ -39,6 +39,9 @@ _config = []
 @pytest.hookimpl(trylast=True)	# after the terminal reporter is registered
 def pytest_configure(config):
     _config.append(config)
+    if getattr(config.option, "maxschedchunk", 0) is None:
+        # pytest-xdist: hand out the tests one by one, their run times differ too much for larger batches
+        config.option.maxschedchunk = 1
     if not config.getoption("collectonly"):
         return
     reporter = config.pluginmanager.getplugin("terminalreporter")
@@ -55,8 +58,18 @@ def pytest_configure(config):
 
 _descriptions = {}
 
+# tests that take a minute or longer: a parallel run starts them first, otherwise it waits for them at the end
+SLOW_TESTS = ("test_soak_100_calls", "test_registration_expiry", "test_rtp_inactivity",
+              "test_direct_mode_dead_endpoints", "test_idle_callee_behind_short_nat_timeout",
+              "test_long_call_behind_short_nat_timeout")
+
 
 def pytest_collection_modifyitems(config, items):
+    if topology.WORKER:
+        def order(item):
+            name = item.name.split("[")[0]
+            return SLOW_TESTS.index(name) if name in SLOW_TESTS else len(SLOW_TESTS)
+        items.sort(key=order)
     for item in items:
         _descriptions[item.nodeid] = describe(item)
 
@@ -66,6 +79,7 @@ def pytest_runtest_makereport(item, call):
     outcome = yield
     report = outcome.get_result()
     text = _descriptions.get(item.nodeid)
+    report.description = text	# for pytest_runtest_logreport, which runs in another process with pytest-xdist
     if text and report.when == "call":
         report.sections.append(("what this test checks", text))	# shown in the failure report
 
@@ -77,7 +91,7 @@ def pytest_runtest_logreport(report):
     if config is None or not config.getoption("describe") or config.option.verbose <= 0 or report.when != "teardown":
         return
     reporter = config.pluginmanager.getplugin("terminalreporter")
-    text = _descriptions.get(report.nodeid)
+    text = getattr(report, "description", None)
     if reporter and text:
         reporter.ensure_newline()
         for line in textwrap.wrap(text, 100):
