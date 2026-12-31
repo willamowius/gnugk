@@ -20,6 +20,9 @@
 #ifdef H323_H460
 #include <h460/h4601.h>
 #endif
+#ifdef H323_TLS
+#include <openssl/ssl.h>
+#endif
 #include <math.h>
 #include <set>
 #include <vector>
@@ -1290,6 +1293,43 @@ static void SendSpoofedRAS(PArgList & args)
 	out_file.Close();
 }
 
+#ifdef H323_TLS
+// TLS for the call signaling with exactly one TLS version (--tls-version)
+static bool SetupTLS(H323EndPoint & ep, const PArgList & args, const PIPSocket::Address & listenAddr)
+{
+	const PString version = args.GetOptionString("tls-version");
+	int protocol = 0;
+	if (version == "1.1")
+		protocol = TLS1_1_VERSION;
+	else if (version == "1.2")
+		protocol = TLS1_2_VERSION;
+	else if (version == "1.3")
+		protocol = TLS1_3_VERSION;
+	else {
+		cerr << "--tls-version must be 1.1, 1.2 or 1.3" << endl;
+		return false;
+	}
+	if (!ep.TLS_SetCAFile(args.GetOptionString("tls-ca"))
+		|| !ep.TLS_SetCertificate(args.GetOptionString("tls-cert"))
+		|| !ep.TLS_SetPrivateKey(args.GetOptionString("tls-key"), PString::Empty())) {
+		cerr << "Can't load the TLS certificates" << endl;
+		return false;
+	}
+	// OpenSSL 3 only does TLS 1.1 at security level 0
+	if (protocol == TLS1_1_VERSION && !ep.TLS_SetCipherList("ALL:!ADH:!LOW:!EXP:!MD5:!RC4:@STRENGTH:@SECLEVEL=0")) {
+		cerr << "Can't set the TLS cipher list" << endl;
+		return false;
+	}
+	SSL_CTX * context = *ep.GetTransportContext();
+	// the minimum first: the system's OpenSSL config may have set a higher one
+	if (SSL_CTX_set_min_proto_version(context, protocol) != 1 || SSL_CTX_set_max_proto_version(context, protocol) != 1) {
+		cerr << "OpenSSL doesn't support TLS " << version << endl;
+		return false;
+	}
+	return ep.TLS_Initialise(listenAddr);
+}
+#endif
+
 void GkTestEp::Main()
 {
 	PArgList & args = GetArguments();
@@ -1309,6 +1349,10 @@ void GkTestEp::Main()
 		"-h46017."
 		"-h46026."
 		"-h235-media."
+		"-tls-version:"
+		"-tls-ca:"
+		"-tls-cert:"
+		"-tls-key:"
 		"-user-input:"
 		"-user-input-mode:"
 		"-pause-after:"
@@ -1391,6 +1435,8 @@ void GkTestEp::Main()
 			"  --h46017             register and signal over one TCP connection to the gatekeeper (H.460.17)\n"
 			"  --h46026             with --h46017: send the media over that TCP connection too (H.460.26)\n"
 			"  --h235-media         offer H.235.6 media encryption (AES 128)\n"
+			"  --tls-version v      TLS with exactly this version (1.1, 1.2 or 1.3) and the PEM files --tls-ca, --tls-cert\n"
+			"                       and --tls-key: listen on port 1300, with --h46017 also for the connection to the gatekeeper\n"
 			"  --user-input text    send this user input 1 second into the call\n"
 			"  --user-input-mode m  how to send it: string (H.245 alphanumeric, default), tone (H.245 signal)\n"
 			"                       or q931 (keypad IE in a Q.931 Information)\n"
@@ -1560,6 +1606,18 @@ void GkTestEp::Main()
 		SetTerminationValue(2);
 		return;
 	}
+	if (args.HasOption("tls-version")) {
+#ifdef H323_TLS
+		if (!SetupTLS(*ep, args, listenAddr)) {
+			SetTerminationValue(2);
+			return;
+		}
+#else
+		cerr << "H323Plus was built without TLS" << endl;
+		SetTerminationValue(2);
+		return;
+#endif
+	}
 
 	if (args.HasOption("password")) {
 		if (args.HasOption("h2351")) {
@@ -1605,8 +1663,8 @@ void GkTestEp::Main()
 			localRAS += ":" + args.GetOptionString("ras-port");
 		if (args.HasOption("h46017")) {
 #ifdef H323_H46017
-			// RAS is tunneled over a TCP connection to the gatekeeper's signaling port
-			registered = ep->H46017CreateConnection(gk.Find(':') != P_MAX_INDEX || ipv6 ? gk : gk + ":1720", false);
+			// RAS is tunneled over a TCP connection to the gatekeeper's signaling port, or a TLS connection to its TLS port
+			registered = ep->H46017CreateConnection(gk.Find(':') != P_MAX_INDEX || ipv6 ? gk : gk + (args.HasOption("tls-version") ? ":1300" : ":1720"), false);
 #else
 			cerr << "H323Plus was built without H.460.17" << endl;
 			SetTerminationValue(2);

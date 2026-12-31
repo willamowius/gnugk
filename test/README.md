@@ -46,6 +46,7 @@ CDR with the right duration and cause, no call was left over and both endpoints 
 | `test_nat_media.py` | NAT without H.460.18 (`ProxyForNAT`, NATs that change ports, `IgnoreSignaledIPs`, inbound calls), H.460.17 (also with an H.460.18 endpoint, failover with all routes dead), H.460.26 (media over TCP, also with H.460.17, plain and H.460.18 endpoints), fake RTP from a third host (RTP injection / bleed, `RestrictRTPSources`, `LegacyPortDetection`), `RTPInactivityCheck`, H.235 half-call media, running out of RTP proxy ports |
 | `test_operations.py` | shutdown with a call up (status port and SIGTERM, `DisconnectCallsOnShutdown`), `MaintenanceMode`, the unregister and disconnect commands, `MakeCall`, query commands (`Find`, `PrintCallInfo`, `Who`, `Yell`, ...), status port garbage, `MaxStatusClients`, a status client that doesn't read, SSH status port (RSA, Ed25519 and post-quantum ML-DSA host keys, post-quantum key exchange, public key login), broken configs (reload and start), `RotateLog`, `setlog`, trace level |
 | `test_scripting.py` | `HttpPasswordAuth`, `http` routing (plain and JSON), `HttpAcct`, slow / down HTTP servers, `LuaAuth`, `lua` routing, `LuaAcct`, failing Lua scripts |
+| `test_tls.py` | call signaling over TLS, GnuGk as TLS server (H.460.17 caller) and as TLS client (`[EP::...] UseTLS=1`): TLS 1.2 and TLS 1.3, TLS 1.1 is rejected with the default `CipherList` and works with a relaxed one |
 | `test_robustness.py` | malformed RAS (random, truncated and bit-flipped RRQs), oversized alias arrays, malformed TPKT / Q.931, idle and half-open signaling connections, RAS messages with another endpoint's IDs from a third host (without protection, with MD5 tokens, with `CheckSenderIP`), a caller that answers its own call to a H.460.18 endpoint |
 | `test_soak.py` | 100 calls in a row, GnuGk's memory, file descriptors and threads must stay flat |
 | `test_ipv6.py` | IPv6 calls, also IPv4 to IPv6 (skipped without kernel IPv6 support) |
@@ -55,6 +56,7 @@ CDR with the right duration and cause, no call was left over and both endpoints 
 - Linux, run as **root** (the tests create network namespaces and iptables NAT rules)
 - `ip` (iproute2), `iptables`, `tcpdump` (optional, for pcaps), Python 3 with `pytest`
 - a C++ toolchain and the usual PTLib build dependencies (bison, flex, OpenSSL headers)
+- for `test_tls.py`: the `openssl` command (makes the certificates)
 - for the IPv6 tests a kernel with IPv6 support, they are skipped otherwise
 - for `test_scripting.py`: GnuGk built with libcurl and Lua (`libcurl4-openssl-dev`, `liblua5.3-dev` or
   `liblua5.4-dev`, GnuGk's configure finds them); the JSON routing test needs `nlohmann-json3-dev` and is skipped

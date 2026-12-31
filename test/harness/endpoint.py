@@ -23,7 +23,7 @@ class Endpoint:
                  gateway=False, ipv6=False, gk="gk", h46019m=False, t120=False, h245_address=None,
                  t120_address=None, t120_ack=False, t120_connect=False, t120_encrypted=False, h46017=False, h46026=False, h235_media=False, user_input=None, user_input_mode=None, pause_after=None,
                  q931_unsigned=None, q931_wrong_hash=None, call_id=None, nat_instruct=None,
-                 answer_own_call=None, answer_2nd_connection=False):
+                 answer_own_call=None, answer_2nd_connection=False, tls=None):
         """password: register with MD5 tokens, or H.235.1 tokens with h2351 (also in the call Setup,
         or in all Q.931 messages with full_q931). md5_unsigned: RAS messages to send without MD5 token,
         eg. ["URQ", "DRQ"]. reject: refuse incoming calls, "busy" or "denied".
@@ -60,6 +60,9 @@ class Endpoint:
         answer_own_call: hostile caller: send this message ("CallProceeding", "Alerting" or "Connect") for our own
         call when the callee rings, answer_2nd_connection: first pick up our own call with a H.460.18 Facility on a
         2nd connection and send the message there
+        tls: (version, certificates) to accept calls over TLS on port 1300, with h46017 also to connect to the
+        gatekeeper's TLS port; version: "1.1", "1.2" or "1.3" (only that one is offered and accepted), certificates
+        from harness.tls.make_certificates()
         """
         self.workdir = workdir
         self.host = host
@@ -99,6 +102,7 @@ class Endpoint:
         self.nat_instruct = nat_instruct
         self.answer_own_call = answer_own_call
         self.answer_2nd_connection = answer_2nd_connection
+        self.tls = tls
         number = next(_endpoint_numbers)
         self.listen_port = listen_port or SIGNAL_PORT_BASE + 2 * (number % SIGNAL_PORT_SLOTS)
         self.ras_port = 1719 if listen_port == 1720 else self.listen_port + 1
@@ -192,6 +196,9 @@ class Endpoint:
             args += ["--answer-own-call", self.answer_own_call]
         if self.answer_2nd_connection:
             args.append("--answer-2nd-connection")
+        if self.tls:
+            version, certs = self.tls
+            args += ["--tls-version", version, "--tls-ca", certs.ca, "--tls-cert", certs.cert, "--tls-key", certs.key]
         if call:
             args += ["--call", call]
         if calls != 1:

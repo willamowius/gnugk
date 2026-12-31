@@ -13,6 +13,7 @@ Changes from 5.18 to 5.19
 - new switch [GkStatus::Auth] MLDSAKey= to use a post-quantum ML-DSA-44/Ed25519 host key for SSH status port access
   (default: /etc/ssh/ssh_host_mldsa44_ed25519_key, requires a libssh with ssh-mldsa44-ed25519 support,
   detected at runtime)
+- log the negotiated TLS version and cipher
 - log the negotiated SSH key exchange and host key type and whether libssh supports post-quantum algorithms
 - BUGFIX(ProxyChannel.cxx) ignore CallProceeding, Alerting and Connect from the calling party
 - BUGFIX(RasSrv.cxx) fix wrap-around of requestSeqNum

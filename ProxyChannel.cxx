@@ -19270,6 +19270,7 @@ bool TLSCallSignalSocket::Connect(const Address & addr)
 			SSL_shutdown(m_ssl);
 			return false;
 		}
+		PTRACE(3, "TLS\tConnected to " << GetName() << " using " << SSL_get_version(m_ssl) << " / " << SSL_get_cipher_name(m_ssl));
 
 		RegisterKeepAlive();	// if enabled
 		return true;
@@ -19347,6 +19348,7 @@ PBoolean TLSCallSignalSocket::Connect(const Address & iface, WORD localPort, con
 			SSL_shutdown(m_ssl);
 			return false;
 		}
+		PTRACE(3, "TLS\tConnected to " << GetName() << " using " << SSL_get_version(m_ssl) << " / " << SSL_get_cipher_name(m_ssl));
 
 		RegisterKeepAlive();	// if enabled
 		return true;
@@ -19543,6 +19545,7 @@ void TLSCallSignalSocket::Dispatch()
 		delete this;
 		return;
 	}
+	PTRACE(3, "TLS\tAccepted connection from " << GetName() << " using " << SSL_get_version(m_ssl) << " / " << SSL_get_cipher_name(m_ssl));
 
 	ConfigReloadMutex.StartRead();
 	RegisterKeepAlive();	// if enabled
