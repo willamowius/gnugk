@@ -1,7 +1,7 @@
 """Call signaling over TLS: TLS 1.2 and 1.3 with the default config, TLS 1.1 only with a relaxed CipherList.
 
-The caller opens a TLS connection to GnuGk (H.460.17), GnuGk opens one to the callee ([EP::callee] UseTLS=1), so GnuGk
-is the TLS server on one leg and the TLS client on the other."""
+The caller opens a TLS connection to GnuGk, GnuGk opens one to the callee, so GnuGk is the TLS server on one leg and the
+TLS client on the other."""
 
 import re
 
@@ -22,19 +22,37 @@ def tls_connections(gk):
         return re.findall(r"TLS\t(Accepted|Connected) \D*([\d.]+):\d+ using (\S+) /", f.read())
 
 
-def make_tls_call(start_gk, workdir, caller_version, callee_version, cipher_list=None):
+# how the caller gets to GnuGk's TLS port and how GnuGk knows that the callee does TLS
+MODES = {
+    "h46017": "the caller registers and calls over one TLS connection (H.460.17), [EP::callee] UseTLS=1",
+    "h46022": "both register with normal RAS and tell GnuGk with H.460.22 that they support TLS",
+    "unregistered": "the caller isn't registered and calls GnuGk's TLS port directly, [EP::callee] UseTLS=1",
+}
+
+
+def describe_params(params):
+    return MODES.get(params.get("mode"), "")
+
+
+def make_tls_call(start_gk, workdir, mode, caller_version, callee_version, cipher_list=None):
     certs = tls.make_certificates(workdir)
-    gk = start_gk(tls.config(certs, cipher_list), {"RoutedMode": {"EnableH46017": "1", "EnableH46018": "1"},
-                                                  "EP::callee": {"UseTLS": "1"}})
-    caller, callee = run_call(gk, Endpoint(workdir, "pub1", "caller", h46017=True, faststart=False, tls=(caller_version, certs)),
-                              "callee", callee=Endpoint(workdir, "pub2", "callee", faststart=False,
-                                                        tls=(callee_version, certs)), callee_duration=12)
+    config = {
+        "h46017": {"RoutedMode": {"EnableH46017": "1", "EnableH46018": "1"}, "EP::callee": {"UseTLS": "1"}},
+        "h46022": {},
+        "unregistered": {"RoutedMode": {"AcceptUnregisteredCalls": "1"}, "EP::callee": {"UseTLS": "1"}},
+    }[mode]
+    gk = start_gk(tls.config(certs, cipher_list), config)
+    caller = Endpoint(workdir, "pub1", "caller", h46017=(mode == "h46017"), no_gk=(mode == "unregistered"),
+                      faststart=False, tls=(caller_version, certs))
+    callee = Endpoint(workdir, "pub2", "callee", faststart=False, tls=(callee_version, certs))
+    target = "callee@%s:1300" % topology.GK_IP if mode == "unregistered" else "callee"
+    caller, callee = run_call(gk, caller, target, callee=callee, callee_duration=12)
     return gk, caller, callee
 
 
-def check_tls_call(gk, capture, caller, callee, version):
+def check_tls_call(gk, capture, mode, caller, callee, version):
     """the call worked, both legs used this TLS version and there was no unencrypted signaling"""
-    assert caller["registered"] and callee["registered"]
+    assert caller["registered"] == (mode != "unregistered") and callee["registered"]
     assert caller["connected"] and callee["connected"], caller["endReason"]
     assert caller["endReason"] == "EndedByLocalUser" and callee["endReason"] == "EndedByRemoteUser", (caller, callee)
     for side, other in ((caller, callee), (callee, caller)):
@@ -51,32 +69,37 @@ def check_tls_call(gk, capture, caller, callee, version):
 
 
 @pytest.mark.parametrize("version", ["1.2", "1.3"])
-def test_tls_call(start_gk, workdir, capture, version):
+@pytest.mark.parametrize("mode", list(MODES))
+def test_tls_call(start_gk, workdir, capture, mode, version):
     """a call between two endpoints that only do this TLS version, with GnuGk's default CipherList: both legs use it"""
-    gk, caller, callee = make_tls_call(start_gk, workdir, version, version)
-    check_tls_call(gk, capture, caller, callee, "TLSv" + version)
+    gk, caller, callee = make_tls_call(start_gk, workdir, mode, version, version)
+    check_tls_call(gk, capture, mode, caller, callee, "TLSv" + version)
 
 
-def test_tls11_caller_rejected(start_gk, workdir):
+@pytest.mark.parametrize("mode", list(MODES))
+def test_tls11_caller_rejected(start_gk, workdir, mode):
     """GnuGk as TLS server: with the default CipherList an endpoint that only does TLS 1.1 can't connect"""
-    gk, caller, callee = make_tls_call(start_gk, workdir, "1.1", "1.2")
+    gk, caller, callee = make_tls_call(start_gk, workdir, mode, "1.1", "1.2")
     assert callee["registered"] and not callee["connected"]
-    assert not caller["registered"] and not caller["connected"]
+    assert caller["registered"] == (mode == "h46022") and not caller["connected"]
     assert gk.trace_count("TLS\tTLS protocol error") >= 1, "no failed TLS handshake"
     assert tls_connections(gk) == []
+    assert gk.number_of_calls() == 0
 
 
-def test_tls11_callee_rejected(start_gk, workdir):
+@pytest.mark.parametrize("mode", list(MODES))
+def test_tls11_callee_rejected(start_gk, workdir, mode):
     """GnuGk as TLS client: with the default CipherList a TLS 1.2 caller can't reach a callee that only does TLS 1.1"""
-    gk, caller, callee = make_tls_call(start_gk, workdir, "1.2", "1.1")
-    assert caller["registered"] and callee["registered"]
+    gk, caller, callee = make_tls_call(start_gk, workdir, mode, "1.2", "1.1")
+    assert callee["registered"]
     assert not caller["connected"] and not callee["connected"]
     assert gk.trace_count("TLS\tTLS protocol error") >= 1, "no failed TLS handshake"
     assert tls_connections(gk) == [("Accepted", topology.HOST_IPS["pub1"], "TLSv1.2")]
     assert gk.number_of_calls() == 0
 
 
-def test_tls11_relaxed_cipher_list(start_gk, workdir, capture):
+@pytest.mark.parametrize("mode", list(MODES))
+def test_tls11_relaxed_cipher_list(start_gk, workdir, capture, mode):
     """TLS 1.1 for old endpoints: works on both legs with a CipherList that allows SHA1 and OpenSSL security level 0"""
-    gk, caller, callee = make_tls_call(start_gk, workdir, "1.1", "1.1", TLS11_CIPHER_LIST)
-    check_tls_call(gk, capture, caller, callee, "TLSv1.1")
+    gk, caller, callee = make_tls_call(start_gk, workdir, mode, "1.1", "1.1", TLS11_CIPHER_LIST)
+    check_tls_call(gk, capture, mode, caller, callee, "TLSv1.1")

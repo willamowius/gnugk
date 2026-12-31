@@ -60,9 +60,9 @@ class Endpoint:
         answer_own_call: hostile caller: send this message ("CallProceeding", "Alerting" or "Connect") for our own
         call when the callee rings, answer_2nd_connection: first pick up our own call with a H.460.18 Facility on a
         2nd connection and send the message there
-        tls: (version, certificates) to accept calls over TLS on port 1300, with h46017 also to connect to the
-        gatekeeper's TLS port; version: "1.1", "1.2" or "1.3" (only that one is offered and accepted), certificates
-        from harness.tls.make_certificates()
+        tls: (version, certificates) to accept calls over TLS on port 1300 and to offer TLS to the gatekeeper
+        (H.460.22), with h46017 to connect to the gatekeeper's TLS port; version: "1.1", "1.2" or "1.3" (only that
+        one is offered and accepted), certificates from harness.tls.make_certificates()
         """
         self.workdir = workdir
         self.host = host

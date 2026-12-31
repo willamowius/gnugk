@@ -1541,7 +1541,8 @@ void GkTestEp::Main()
 		return;
 	}
 #ifdef H323_H460
-	if (args.HasOption("h46018") || args.HasOption("h46017")) {
+	// TLS: H.460.22 tells the gatekeeper that we support it
+	if (args.HasOption("h46018") || args.HasOption("h46017") || args.HasOption("tls-version")) {
 		ep->H46018Enable(args.HasOption("h46018"));
 #ifdef H323_H46019M
 		ep->H46019MEnable(args.HasOption("h46019m"));
